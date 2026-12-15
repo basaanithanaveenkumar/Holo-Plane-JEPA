@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clean LSS-TPV Lifting &amp; Depth-Distribution Matching — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./015-muon-10k-tensorboard.html">Prev: Muon 10k Study</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 016 · LSS-TPV Lifting &amp; Orthogonal Depth Matching</span>
+    <h1>Clean LSS-TPV Uplifting + Depth-Distribution Matching Across <code>HW</code>, <code>DH</code>, and <code>WD</code></h1>
+
+    <h2>Why</h2>
+    <p>
+      Instead of cross-attention view lifting, can we start clean from Vision Transformer (ViT) image tokens using
+      <strong>Lift-Splat-Shoot (LSS)</strong> generalized from Bird's-Eye View (BEV) to all three Tri-Perspective View
+      (<code>TPV</code>) planes (<code>HW</code>, <code>DH</code>, <code>WD</code>), and train masked predictors to
+      match the target encoder's <strong>orthogonal-axis depth distributions</strong>
+      (<code>P^HW(z | x, y)</code>, <code>P^DH(x | y, z)</code>, <code>P^WD(y | x, z)</code>) without any
+      variance/diversity regularizers? On a fresh branch <code>exp/lss-tpv-depth</code> off <code>main</code>, we built
+      <code>LssTpvViewLifter</code> and <code>LssTpvJepaModel</code> cleanly from scratch and measured per-plane depth
+      matching, representation collapse, and modal collapse.
+    </p>
+
+    <h2>What</h2>
+    <ul>
+      <li><strong><code>LssTpvViewLifter</code> (<code>src/holo_plane_jepa/nn/lss_tpv_lifter.py</code>):</strong>
+        Predicts 12-bin categorical ray depth probabilities <code>depth_net</code> and context features
+        <code>feat_net</code> per camera patch, forms the frustum outer product, unprojects into calibrated 3D box
+        coordinates, and bilinearly/trilinearly splats features and 8-bin orthogonal depth histograms onto
+        <code>HW</code>, <code>DH</code>, and <code>WD</code>.</li>
+      <li><strong><code>LssTpvJepaModel</code> (<code>src/holo_plane_jepa/models/lss_tpv_jepa_model.py</code>):</strong>
+        Masks 50% of each plane, predicts both masked target latents (<code>SmoothL1</code>) and target orthogonal
+        depth distributions (<code>KL(P_tgt || P_pred)</code>), with <strong>zero</strong> anti-collapse regularizers
+        (no <code>SigRegLoss</code>, no <code>ModeDiversityLoss</code>, no <code>Clean InfoMax</code>).</li>
+    </ul>
+
+    <div class="callout">
+      <strong>Headline Measured Results (<code>BouncingBalls3DDataset</code>, <code>256</code> Train / <code>64</code> Val):</strong>
+      <ul>
+        <li><strong>Depth Distributions Matched Cleanly Across All 3 Planes (<code>600</code> Steps):</strong>
+          <code>dKL</code> fell <code>83%–89%</code> on every plane—<code>HW: 0.374 → 0.065</code>
+          (<code>dMAE 0.030</code>), <code>DH: 0.385 → 0.041</code> (<code>dMAE 0.014</code>, tightest plane), and
+          <code>WD: 0.683 → 0.073</code> (<code>dMAE 0.026</code>).</li>
+        <li><strong>No Total Constant Collapse, But Gentle Feature Erosion Without <code>SigRegLoss</code>:</strong>
+          Under <code>Muon</code> (`lr=2e-4`), batch <code>std</code> stayed above the `0.005` collapse floor
+          (<code>0.0102–0.0155</code> deterministic, <code>0.0125–0.0181</code> router at `600` steps), yet learned
+          <code>depth_net</code> shifts pulled Ridge <code>R²</code> down from <code>0.824–0.859</code> (init) to
+          <code>0.668–0.749</code> and <code>PlaneProbe R²</code> from <code>0.189–0.341</code> to
+          <code>-0.020..+0.006</code>.</li>
+        <li><strong>Router Modal Collapse Still Happens (<code>top1 = 1/4</code>):</strong> When swapping in
+          <code>RouterCrossPlanePredictor</code> without <code>ModeDiversityLoss</code>/Clean InfoMax, eval
+          <code>top1</code> collapsed to <strong><code>1/4</code> on every plane</strong> while <code>cand_cos</code>
+          climbed from <code>0.009–0.106</code> (`200` steps) to <code>0.270–0.334</code> (`600` steps).</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/lss_tpv_depth.svg" alt="LSS-TPV Lifting and Depth-Distribution Matching Diagram" />
+      <p class="caption">
+        <strong>Figure 1 — LSS-TPV Pipeline &amp; Per-Plane Depth Distributions:</strong> Notice how camera-ray frustum
+        bins unproject into 3D space and splat onto all three orthogonal TPV planes, bringing predicted vs. target
+        orthogonal depth KL down to <code>0.041–0.073</code> while <code>DH</code> preserves the strongest spread.
+      </p>
+    </div>
+
+    <h2>Per-Plane Depth Distribution Comparison (`HW` vs. `DH` vs. `WD`)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Run (`lr = 2e-4`)</th>
+          <th>Steps</th>
+          <th><code>HW</code> (`std` | `Ridge` | `dKL` | `dMAE`)</th>
+          <th><code>DH</code> (`std` | `Ridge` | `dKL` | `dMAE`)</th>
+          <th><code>WD</code> (`std` | `Ridge` | `dKL` | `dMAE`)</th>
+          <th>Modal (`top1`, `cos`)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Init Step 0 (<code>LssTpvViewLifter</code>)</td>
+          <td><code>0</code></td>
+          <td><code>0.0252</code> | <code>0.840</code> | <code>0.374</code> | <code>0.104</code></td>
+          <td><code>0.0351</code> | <code>0.824</code> | <code>0.385</code> | <code>0.028</code></td>
+          <td><code>0.0302</code> | <code>0.859</code> | <code>0.683</code> | <code>0.071</code></td>
+          <td><code>—</code></td>
+        </tr>
+        <tr>
+          <td>Det + <code>EMA=0.99</code> + <code>Muon</code></td>
+          <td><code>200</code></td>
+          <td><code>0.0121</code> | <code>0.834</code> | <code>0.228</code> | <code>0.093</code></td>
+          <td><code>0.0188</code> | <code>0.794</code> | <code>0.159</code> | <code>0.023</code></td>
+          <td><code>0.0148</code> | <code>0.824</code> | <code>0.285</code> | <code>0.067</code></td>
+          <td><code>—</code></td>
+        </tr>
+        <tr>
+          <td>Det + <code>EMA=False</code> + <code>Muon</code></td>
+          <td><code>200</code></td>
+          <td><code>0.0119</code> | <code>0.836</code> | <code>0.232</code> | <code>0.092</code></td>
+          <td><code>0.0186</code> | <code>0.791</code> | <code>0.164</code> | <code>0.025</code></td>
+          <td><code>0.0145</code> | <code>0.822</code> | <code>0.289</code> | <code>0.068</code></td>
+          <td><code>—</code></td>
+        </tr>
+        <tr>
+          <td>Det + <code>EMA=0.99</code> + <code>AdamW</code></td>
+          <td><code>200</code></td>
+          <td><code>0.0069</code> | <code>0.828</code> | <code>0.060</code> | <code>0.033</code></td>
+          <td><code>0.0111</code> | <code>0.814</code> | <code>0.067</code> | <code>0.026</code></td>
+          <td><code>0.0081</code> | <code>0.860</code> | <code>0.097</code> | <code>0.053</code></td>
+          <td><code>—</code></td>
+        </tr>
+        <tr>
+          <td>Det + <code>EMA=0.99</code> + <code>Muon</code></td>
+          <td><code>600</code></td>
+          <td><code>0.0102</code> | <code>0.700</code> | <strong><code>0.065</code></strong> | <code>0.030</code></td>
+          <td><code>0.0155</code> | <code>0.668</code> | <strong><code>0.041</code></strong> | <code>0.014</code></td>
+          <td><code>0.0115</code> | <code>0.749</code> | <strong><code>0.073</code></strong> | <code>0.026</code></td>
+          <td><code>—</code></td>
+        </tr>
+        <tr>
+          <td>Router + <code>EMA=0.99</code> + <code>Muon</code></td>
+          <td><code>200</code></td>
+          <td><code>0.0137</code> | <code>0.790</code> | <code>0.183</code> | <code>0.079</code></td>
+          <td><code>0.0213</code> | <code>0.757</code> | <code>0.121</code> | <code>0.026</code></td>
+          <td><code>0.0164</code> | <code>0.790</code> | <code>0.232</code> | <code>0.058</code></td>
+          <td><code>1/4</code> | <code>0.01–0.11</code></td>
+        </tr>
+        <tr>
+          <td>Router + <code>EMA=False</code> + <code>Muon</code></td>
+          <td><code>200</code></td>
+          <td><code>0.0153</code> | <code>0.807</code> | <code>0.198</code> | <code>0.075</code></td>
+          <td><code>0.0235</code> | <code>0.777</code> | <code>0.121</code> | <code>0.025</code></td>
+          <td><code>0.0183</code> | <code>0.791</code> | <code>0.237</code> | <code>0.056</code></td>
+          <td><code>1/4</code> | <code>0.02–0.10</code></td>
+        </tr>
+        <tr>
+          <td>Router + <code>EMA=0.99</code> + <code>Muon</code></td>
+          <td><code>600</code></td>
+          <td><code>0.0125</code> | <code>0.722</code> | <code>0.081</code> | <code>0.016</code></td>
+          <td><code>0.0181</code> | <code>0.710</code> | <strong><code>0.036</code></strong> | <code>0.017</code></td>
+          <td><code>0.0145</code> | <code>0.718</code> | <code>0.072</code> | <code>0.022</code></td>
+          <td><strong><code>1/4</code></strong> | <code>0.27–0.33</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Honest Takeaways &amp; Limits</h2>
+    <ul>
+      <li><strong>Why <code>DH</code> Beat <code>HW</code> and <code>WD</code>:</strong> Top and front cameras provide wider parallax along the <code>x</code>-axis onto the compact <code>2 × 4</code> <code>DH</code> grid, yielding tighter depth matching (<code>dKL = 0.036–0.041</code>) and higher variance (<code>std = 0.0155–0.0181</code>).</li>
+      <li><strong>Why Ridge Eroded (`0.84 → 0.70`) Under Self-Supervised Depth Learning:</strong> Without external geometric depth labels or <code>SigRegLoss</code>, updating <code>depth_net</code> solely to make predicted and target depth distributions agree lets <code>depth_net</code> soften ray focus slightly (`camEnt` drops only modestly to `0.908`), reducing fine spatial sharpness relative to fixed step-0 projection.</li>
+      <li><strong>No Modal Collapse Protection on Its Own:</strong> Depth-distribution matching does not stop <code>RouterCrossPlanePredictor</code> from collapsing to <code>1/4</code> top-1 routing (`cand_cos → 0.33` by step `600`).</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

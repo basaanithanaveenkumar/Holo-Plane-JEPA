@@ -6,6 +6,7 @@ from holo_plane_jepa.nn.cross_plane_predictor import CrossPlanePredictor
 from holo_plane_jepa.nn.differentiable_signed_matcher import DifferentiableSignedMatcher
 from holo_plane_jepa.nn.jepa_predictor import JepaPredictor
 from holo_plane_jepa.nn.learned_gaussian_noise import LearnedGaussianNoise
+from holo_plane_jepa.nn.lss_tpv_lifter import LssTpvViewLifter
 from holo_plane_jepa.nn.mlp import FeedForward
 from holo_plane_jepa.nn.mode_diversity_loss import ModeDiversityLoss
 from holo_plane_jepa.nn.noise_best_k_router import NoiseBestKRouter
@@ -25,6 +26,7 @@ __all__ = [
     "FeedForward",
     "JepaPredictor",
     "LearnedGaussianNoise",
+    "LssTpvViewLifter",
     "ModeDiversityLoss",
     "MultiHeadCrossAttention",
     "MultiHeadSelfAttention",

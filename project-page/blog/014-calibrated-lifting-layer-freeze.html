@@ -54,12 +54,18 @@
           <code>std = 0.00488–0.00566</code>; <code>global + matched</code> slowed shrinkage to
           <code>0.00626–0.00713</code> (at <code>1e-3</code>) and <strong><code>0.02367–0.02570</code></strong>
           (at <code>lr = 2e-4</code>, `600` steps).</li>
-        <li><strong>Still Misses <code>PlaneProbe R²</code> &amp; <code>4/4</code> Modes Without Regularizers:</strong>
-          Without <code>SigRegLoss</code> + <code>ModeDiversityLoss</code> + Clean InfoMax, AdamW
-          <code>PlaneProbe R²</code> dropped from step-0 (<code>0.155 / 0.112 / 0.114</code>) down to
-          <code>-0.025 .. +0.043</code>, and eval <code>top1</code> remained <code>1/4</code> at
-          <code>lr = 1e-3</code> (or <code>2/4</code> at <code>lr = 2e-4</code>)—compared to
-          <strong><code>0.649 / 0.350 / 0.378</code></strong> and <strong><code>4/4</code></strong> on
+        <li><strong>Variance &amp; Ridge <code>R²</code> Plateau Over <code>2,000</code> Steps (Representation Collapse Prevented at <code>lr=2e-4</code>):</strong>
+          Without any variance regularizer, <code>global + matched</code> leveled off cleanly between steps
+          <code>1,200</code> and <code>2,000</code> at <code>std = 0.02114 / 0.01919 / 0.01971</code> (<code>lr=2e-4</code>)
+          and <code>0.00650 / 0.00570 / 0.00594</code> (<code>lr=1e-3</code>), holding Ridge
+          <code>R² = 0.834–0.863</code>.</li>
+        <li><strong>Modal Collapse Still Happens Over <code>2,000</code> Steps:</strong> Under <code>lr = 2e-4</code>,
+          candidate head cosine similarity <code>cand_cos</code> drifted monotonically upward from
+          <code>-0.097–0.060</code> (step <code>200</code>) $\to$ <code>0.304–0.369</code> (step <code>600</code>)
+          $\to$ <code>0.563–0.599</code> (step <code>1,200</code>) $\to$
+          <strong><code>0.629 / 0.677 / 0.654</code></strong> (step <code>2,000</code>), while eval <code>top1</code>
+          plateaued at <strong><code>2/4, 2/4, 2/4</code></strong> (and <strong><code>1/4, 2/4, 1/4</code></strong> at
+          <code>lr = 1e-3</code>)—compared to <code>cand_cos = 0.028–0.056</code> and <code>4/4, 4/4, 4/4</code> on
           <code>stable</code>.</li>
       </ul>
     </div>
@@ -156,6 +162,86 @@
           <td><em><code>0.844, 0.820, 0.853</code></em></td>
           <td><em><code>0.649, 0.350, 0.378</code></em></td>
           <td><em><code>4/4, 4/4, 4/4</code></em></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Long-Horizon Modal Collapse Check (Steps <code>200 → 2,000</code>, <code>global + matched</code>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>LR</th>
+          <th>Step</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Ridge <code>R²</code></th>
+          <th>Eval <code>top1</code> (<code>HW, DH, WD</code>)</th>
+          <th><code>cand_cos</code> (<code>HW, DH, WD</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>200</code></td>
+          <td><code>0.03837, 0.03593, 0.03658</code></td>
+          <td><code>0.832, 0.826, 0.853</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>-0.097, 0.020, 0.060</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>600</code></td>
+          <td><code>0.02567, 0.02366, 0.02418</code></td>
+          <td><code>0.833, 0.835, 0.858</code></td>
+          <td><code>2/4, 2/4, 2/4</code></td>
+          <td><code>0.304, 0.338, 0.369</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>1200</code></td>
+          <td><code>0.02173, 0.01978, 0.02029</code></td>
+          <td><code>0.839, 0.833, 0.860</code></td>
+          <td><code>3/4, 2/4, 2/4</code></td>
+          <td><code>0.563, 0.599, 0.581</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>2000</code></td>
+          <td><code>0.02114, 0.01919, 0.01971</code></td>
+          <td><code>0.841, 0.834, 0.860</code></td>
+          <td><code>2/4, 2/4, 2/4</code></td>
+          <td><strong><code>0.629, 0.677, 0.654</code></strong></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>200</code></td>
+          <td><code>0.00811, 0.00718, 0.00743</code></td>
+          <td><code>0.854, 0.829, 0.863</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>0.149, 0.224, 0.273</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>600</code></td>
+          <td><code>0.00706, 0.00620, 0.00645</code></td>
+          <td><code>0.856, 0.836, 0.865</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>0.432, 0.513, 0.486</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>1200</code></td>
+          <td><code>0.00649, 0.00568, 0.00592</code></td>
+          <td><code>0.853, 0.837, 0.864</code></td>
+          <td><code>1/4, 1/4, 2/4</code></td>
+          <td><code>0.439, 0.484, 0.442</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>2000</code></td>
+          <td><code>0.00650, 0.00570, 0.00594</code></td>
+          <td><code>0.854, 0.835, 0.863</code></td>
+          <td><code>1/4, 2/4, 1/4</code></td>
+          <td><code>0.403, 0.215, 0.431</code></td>
         </tr>
       </tbody>
     </table>

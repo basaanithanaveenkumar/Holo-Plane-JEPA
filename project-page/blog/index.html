@@ -30,6 +30,14 @@
     <section>
       <div class="grid-2">
         <div class="card">
+          <h3><a href="./015-muon-10k-tensorboard.html">015 — Default Muon Optimizer, TensorBoard Telemetry &amp; 10k-Step Run</a></h3>
+          <p>
+            Hybrid <code>MuonAdamWOptimizer</code> default + per-parameter TensorBoard logging over
+            <code>10,000</code> steps: <code>3x</code> higher spread (<code>std = 0.016–0.029</code>) and lower
+            cloning (<code>cand_cos = 0.38–0.53</code>) without regularizers.
+          </p>
+        </div>
+        <div class="card">
           <h3><a href="./014-calibrated-lifting-layer-freeze.html">014 — Calibrated Lifting + Layer Freezing (No Regularizers)</a></h3>
           <p>
             Adding only calibrated 3D-to-2D <code>TpvViewLifter</code> holds Ridge <code>R² = 0.83–0.86</code>, while

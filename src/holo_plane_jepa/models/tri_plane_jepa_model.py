@@ -19,7 +19,7 @@ class TriPlaneJepaModel(nn.Module):
 
     PLANE_IDS = {"hw": 0, "dh": 1, "wd": 2}
     VALID_ALIGN_MODES = ("none", "soft_kl", "top1_mse")
-    VALID_MATCHER_MODES = ("signed", "pairwise")
+    VALID_MATCHER_MODES = ("signed", "pairwise", "wta")
 
     def __init__(
         self,
@@ -39,6 +39,7 @@ class TriPlaneJepaModel(nn.Module):
         balance_loss_weight: float = 0.0,
         matcher_mode: str = "signed",
         matcher_cfg: dict[str, Any] | None = None,
+        wta_cfg: dict[str, Any] | None = None,
         sigreg_weight: float = 0.0,
         sigreg_cfg: dict[str, Any] | None = None,
         mode_diversity_weight: float = 0.0,
@@ -103,6 +104,9 @@ class TriPlaneJepaModel(nn.Module):
             self.matcher_hw = build_from_cfg(cfg_match, LOSSES)
             self.matcher_dh = build_from_cfg(cfg_match, LOSSES)
             self.matcher_wd = build_from_cfg(cfg_match, LOSSES)
+        elif matcher_mode == "wta":
+            cfg_wta = wta_cfg or {"type": "RelaxedWtaLoss", "epsilon": 0.05, "beta": 1.0}
+            self.wta_loss = build_from_cfg(cfg_wta, LOSSES)
 
         if sigreg_weight > 0.0:
             cfg_sig = sigreg_cfg or {"type": "SigRegLoss", "num_slices": 64, "num_knots": 17}
@@ -436,6 +440,16 @@ class TriPlaneJepaModel(nn.Module):
                     outputs[f"loss_emb_{name}"] = match_out["loss_emb"]
                     outputs[f"loss_prob_{name}"] = match_out["loss_prob"]
                     # Align online router probs to how well each candidate predicts the true scene target.
+                    align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
+                    align_loss, sim_max, prob_max = self._compute_router_alignment(
+                        pred_modes,
+                        pred_probs,
+                        align_tgt,
+                    )
+                elif self.matcher_mode == "wta":
+                    wta_out = self.wta_loss(pred_modes, tgt_raw_plane_by_plane[name])
+                    plane_loss = wta_out["loss"]  # scalar ()
+                    outputs[f"wta_best_idx_{name}"] = wta_out["best_idx"]  # (B,)
                     align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
                     align_loss, sim_max, prob_max = self._compute_router_alignment(
                         pred_modes,

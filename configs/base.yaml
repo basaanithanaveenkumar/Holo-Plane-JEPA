@@ -1,3 +1,6 @@
 seed: 42
 device: cpu
 log_level: INFO
+
+eval:
+  optimizer: muon

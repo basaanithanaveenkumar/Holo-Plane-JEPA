@@ -1,0 +1,50 @@
+_base_:
+  - ../base.yaml
+  - ../models/tpv_jepa_tiny.yaml
+  - ../datasets/bouncing_balls_3d.yaml
+
+model:
+  use_ema: false
+  similarity_align_mode: soft_kl
+  similarity_temp: 0.1
+  align_weight: 1.0
+  balance_loss_weight: 0.25
+  matcher_mode: wta
+  wta_cfg:
+    type: RelaxedWtaLoss
+    epsilon: 0.05
+    beta: 1.0
+  sigreg_weight: 0.0
+  mode_diversity_weight: 0.0
+  infomax_loss_weight: 0.0
+  embed_noise_enabled: false
+  target_router_enabled: false
+  predictor:
+    type: RouterCrossPlanePredictor
+    num_modes: 4
+    top_k: 4
+    max_tokens_per_plane: 24
+    context_dim: 96
+    predictor_dim: 48
+    depth: 1
+    num_heads: 4
+    mlp_ratio: 4.0
+    dropout: 0.0
+    balance_bias_strength: 2.0
+    exploration_noise_scale: 0.5
+    exploration_steps: 40
+    blend_modes: false
+
+eval:
+  val_samples: 64
+  batch_size: 16
+  jepa_steps: 200
+  probe_steps: 200
+  jepa_lr: 2.0e-4
+  probe_lr: 5.0e-3
+  layer_schedule:
+    enabled: true
+    active_layers: 2
+    window_steps: 10
+    scope: global
+    target_mode: matched

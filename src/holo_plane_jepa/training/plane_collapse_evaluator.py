@@ -14,6 +14,8 @@ from holo_plane_jepa.nn.plane_probe import PlaneProbe
 from holo_plane_jepa.registries.builder import build_from_cfg
 from holo_plane_jepa.registries.instances import DATASETS, MODELS
 from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
+from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
+from holo_plane_jepa.training.tensorboard_logger import TensorBoardExperimentLogger
 
 
 class PlaneCollapseEvaluator:
@@ -97,7 +99,21 @@ class PlaneCollapseEvaluator:
 
         loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
         online_params = [p for p in model.parameters() if p.requires_grad]
-        optimizer = torch.optim.AdamW(online_params, lr=jepa_lr)
+        optimizer_name = str(eval_cfg.get("optimizer", "muon")).lower()
+        if optimizer_name == "muon":
+            optimizer: Any = MuonAdamWOptimizer(online_params, lr=jepa_lr)
+        elif optimizer_name == "adamw":
+            optimizer = torch.optim.AdamW(online_params, lr=jepa_lr)
+        else:
+            raise ValueError(f"Unsupported optimizer {optimizer_name!r}; expected 'muon' or 'adamw'.")
+
+        tb_cfg = eval_cfg.get("tensorboard") or {}
+        tb_logger = (
+            TensorBoardExperimentLogger(log_dir=str(tb_cfg.get("log_dir", "runs/tpv_jepa")))
+            if tb_cfg.get("enabled", False)
+            else None
+        )
+        param_log_every = max(1, int(tb_cfg.get("param_log_every", 500)))
 
         sched_cfg = eval_cfg.get("layer_schedule") or {}
         layer_sched = (
@@ -134,7 +150,13 @@ class PlaneCollapseEvaluator:
                 layer_sched.update_target(step=step, model=model)
             else:
                 model.update_target_encoder()
-            jepa_losses.append(float(out["loss"].detach().item()))
+
+            loss_val = float(out["loss"].detach().item())
+            jepa_losses.append(loss_val)
+            if tb_logger is not None:
+                tb_logger.log_scalars(step=step + 1, metrics={"loss/total": loss_val})
+                if (step + 1) % param_log_every == 0 or step == 0 or (step + 1) == jepa_steps:
+                    tb_logger.log_all_parameters(step=step + 1, model=model, include_histograms=True)
 
         if layer_sched is not None:
             layer_sched.unfreeze_online(model)
@@ -193,4 +215,14 @@ class PlaneCollapseEvaluator:
         report["vertical_collapse_detected"] = bool(asymmetric_drop or vertical_failed)
         # Initial LayerNorm plane token std is ~0.04; dropping below 5e-3 signals representation collapse.
         report["representation_collapse_detected"] = bool(min_std < 5e-3)
+        if tb_logger is not None:
+            tb_logger.log_scalars(
+                step=jepa_steps,
+                metrics={
+                    f"eval/{k}": float(v)
+                    for k, v in report.items()
+                    if isinstance(v, (int, float)) and not isinstance(v, bool)
+                },
+            )
+            tb_logger.close()
         return report

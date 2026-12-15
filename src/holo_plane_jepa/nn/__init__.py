@@ -12,6 +12,7 @@ from holo_plane_jepa.nn.noise_best_k_router import NoiseBestKRouter
 from holo_plane_jepa.nn.patch_embed import PatchEmbed
 from holo_plane_jepa.nn.plane_dropout import PlaneDropout
 from holo_plane_jepa.nn.plane_probe import PlaneProbe
+from holo_plane_jepa.nn.relaxed_wta_loss import RelaxedWtaLoss
 from holo_plane_jepa.nn.router_cross_plane_predictor import RouterCrossPlanePredictor
 from holo_plane_jepa.nn.sigreg_loss import SigRegLoss
 from holo_plane_jepa.nn.tpv_lifter import TpvViewLifter
@@ -31,6 +32,7 @@ __all__ = [
     "PatchEmbed",
     "PlaneDropout",
     "PlaneProbe",
+    "RelaxedWtaLoss",
     "RouterCrossPlanePredictor",
     "SigRegLoss",
     "TpvViewLifter",

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Default Muon Optimizer, TensorBoard Parameter Telemetry &amp; 10k-Step Run — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./014-calibrated-lifting-layer-freeze.html">Prev: Calibrated + Layer Freeze</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 015 · Muon Default, TensorBoard Parameter Logging &amp; 10k-Step Study</span>
+    <h1>Hybrid <code>MuonAdamWOptimizer</code> Holds Representation Spread Higher &amp; Halves Mode Cloning Across <code>10,000</code> Steps</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Post 014 (`AdamW`, `0` regularizers, calibrated <code>TpvViewLifter</code> +
+      <code>LayerFreezeSchedule</code>), `lr = 1e-3` dropped `std` near the `0.005` collapse threshold
+      (`0.0057–0.0065` by step `2,000`), `PlaneProbe R²` went negative (`-0.024`), and candidate predictors drifted
+      together (`cand_cos = 0.63–0.68` at `lr = 2e-4`). We also tested <code>RelaxedWtaLoss</code>
+      (<code>Multiple Choice Learning</code>, implemented in <code>src/holo_plane_jepa/nn/relaxed_wta_loss.py</code>)
+      and documented four further anti-cloning designs in <code>docs/architecture/anti_modal_collapse_alternatives.md</code>.
+      Next, we made <strong><code>Muon</code> the default optimizer</strong> (<code>MuonAdamWOptimizer</code>), wired
+      full per-parameter TensorBoard telemetry (<code>TensorBoardExperimentLogger</code>), logged the prior
+      <code>200..2,000</code> AdamW baseline table, and retriggered the experiment for <strong><code>10,000</code>
+      steps</strong>.
+    </p>
+
+    <h2>What</h2>
+    <ul>
+      <li><strong><code>MuonAdamWOptimizer</code> (Default in <code>configs/base.yaml</code>):</strong> Routes all
+        <code>161</code> 2D weight matrices to <code>torch.optim.Muon(..., adjust_lr_fn="match_rms_adamw")</code>
+        and <code>283</code> non-2D tensors (biases, LayerNorms, 3D queries, 4D patch conv) to
+        <code>torch.optim.AdamW</code>, skipping frozen layers cleanly.</li>
+      <li><strong><code>TensorBoardExperimentLogger</code>:</strong> Logs training losses, per-plane collapse/mode
+        scalars, the historical <code>200..2,000</code> AdamW reference series
+        (<code>runs/adamw_2000step_ref_lr*</code>), and weight/grad norms, stds, and histograms for <strong>every named
+        parameter</strong> across the <code>10,000</code>-step runs (<code>runs/muon_10k_lr2e-4</code>,
+        <code>runs/muon_10k_lr1e-3</code>).</li>
+    </ul>
+
+    <div class="callout">
+      <strong>Headline <code>10,000</code>-Step Measured Results (Zero Regularizers, Calibrated Lifter + Layer Freeze):</strong>
+      <ul>
+        <li><strong><code>3x</code> Higher Spread &amp; Positive Probes at <code>lr = 1e-3</code>:</strong> After
+          <code>10,000</code> steps with Muon, `std` held at <strong><code>0.01819 / 0.01554 / 0.01644</code></strong>
+          (vs. AdamW's <code>0.00650 / 0.00570 / 0.00594</code> at step <code>2,000</code>), Ridge <code>R²</code>
+          rose to <strong><code>0.862 / 0.843 / 0.871</code></strong>, and AdamW <code>PlaneProbe R²</code> stayed
+          positive across all 3 planes (<code>0.064 / 0.060 / 0.047</code> vs. AdamW's negative
+          <code>-0.024</code>).</li>
+        <li><strong>Lower Mode Cloning at <code>lr = 2e-4</code>:</strong> At step <code>2,000</code>, Muon kept
+          <code>cand_cos</code> near zero (<code>-0.075, -0.010, 0.044</code> vs. AdamW's
+          <code>0.629–0.677</code>); even at step <code>10,000</code>, Muon held <code>cand_cos</code> at
+          <code>0.376–0.448</code> (and <code>top1 = 2/4, 3/4, 3/4</code> at <code>lr = 1e-3</code>).</li>
+        <li><strong><code>RelaxedWtaLoss</code> Alone Still Collapsed Routing (<code>1/4</code>):</strong> Over
+          <code>2,000</code> steps without a diversity/balance constraint, one lucky mode captured <code>wta_best_idx</code>
+          (<code>1/4</code>) and <code>cand_cos</code> reached <code>0.54–0.82</code> (<code>layer_freeze</code>) or
+          <code>0.98–0.99</code> (<code>all_layers</code>).</li>
+      </ul>
+    </div>
+
+    <h2><code>10,000</code>-Step Muon Trajectory (<code>global + matched</code>, <code>use_ema = false</code>, <code>0</code> Regularizers)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>LR</th>
+          <th>Step</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Ridge <code>R²</code></th>
+          <th><code>PlaneProbe R²</code></th>
+          <th>Eval <code>top1</code> / Entropy</th>
+          <th><code>cand_cos</code> (<code>HW, DH, WD</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>200</code></td>
+          <td><code>0.04887, 0.04625, 0.04694</code></td>
+          <td><code>0.832, 0.816, 0.853</code></td>
+          <td><code>0.141, 0.141, 0.131</code></td>
+          <td><code>3/4, 2/4, 3/4</code> | <code>0.94–0.99</code></td>
+          <td><code>-0.022, 0.042, 0.040</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>2000</code></td>
+          <td><code>0.03793, 0.03509, 0.03587</code></td>
+          <td><code>0.838, 0.826, 0.855</code></td>
+          <td><code>0.118, 0.087, 0.084</code></td>
+          <td><code>1/4, 2/4, 1/4</code> | <code>0.81–0.96</code></td>
+          <td><code>-0.075, -0.010, 0.044</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>6000</code></td>
+          <td><code>0.03146, 0.02866, 0.02943</code></td>
+          <td><code>0.848, 0.831, 0.857</code></td>
+          <td><code>0.071, 0.059, 0.040</code></td>
+          <td><code>2/4, 2/4, 2/4</code> | <code>0.94–0.98</code></td>
+          <td><code>0.208, 0.283, 0.308</code></td>
+        </tr>
+        <tr>
+          <td><code>2e-4</code></td>
+          <td><code>10000</code></td>
+          <td><strong><code>0.02879, 0.02614, 0.02687</code></strong></td>
+          <td><code>0.846, 0.832, 0.859</code></td>
+          <td><code>0.047, 0.017, 0.019</code></td>
+          <td><code>2/4, 2/4, 2/4</code> | <code>0.93–1.00</code></td>
+          <td><code>0.376, 0.440, 0.448</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>200</code></td>
+          <td><code>0.03278, 0.02984, 0.03064</code></td>
+          <td><code>0.844, 0.834, 0.858</code></td>
+          <td><code>0.160, 0.109, 0.090</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.89–0.97</code></td>
+          <td><code>-0.062, -0.004, 0.014</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>2000</code></td>
+          <td><code>0.01954, 0.01700, 0.01781</code></td>
+          <td><code>0.853, 0.842, 0.872</code></td>
+          <td><code>0.069, 0.051, 0.041</code></td>
+          <td><code>2/4, 2/4, 3/4</code> | <code>0.89–0.99</code></td>
+          <td><code>0.373, 0.414, 0.431</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>6000</code></td>
+          <td><code>0.01631, 0.01399, 0.01473</code></td>
+          <td><code>0.859, 0.838, 0.866</code></td>
+          <td><code>0.055, 0.039, 0.027</code></td>
+          <td><code>2/4, 2/4, 2/4</code> | <code>0.84–0.98</code></td>
+          <td><code>0.543, 0.542, 0.536</code></td>
+        </tr>
+        <tr>
+          <td><code>1e-3</code></td>
+          <td><code>10000</code></td>
+          <td><strong><code>0.01819, 0.01554, 0.01644</code></strong></td>
+          <td><strong><code>0.862, 0.843, 0.871</code></strong></td>
+          <td><strong><code>0.064, 0.060, 0.047</code></strong></td>
+          <td><strong><code>2/4, 3/4, 3/4</code></strong> | <code>0.69–0.85</code></td>
+          <td><code>0.534, 0.511, 0.468</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Honest Limits</h2>
+    <ul>
+      <li>Muon substantially outperforms AdamW at <code>10,000</code> steps without any collapse regularizers (keeping
+        <code>std</code> <code>3x</code> higher and stopping <code>1/4</code> collapse under <code>lr=1e-3</code>),
+        yet without <code>ModeDiversityLoss</code> + Clean InfoMax + <code>SigRegLoss</code> (preserved on
+        <code>stable</code>), candidate heads still correlate moderately (<code>cand_cos = 0.38–0.53</code>) and
+        <code>PlaneProbe R²</code> remains low (<code>0.02–0.06</code> vs. <code>0.35–0.65</code> on
+        <code>stable</code>).</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

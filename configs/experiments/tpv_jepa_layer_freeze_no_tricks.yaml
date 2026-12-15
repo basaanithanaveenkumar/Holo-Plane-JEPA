@@ -32,12 +32,17 @@ model:
     blend_modes: true
 
 eval:
+  optimizer: muon
   val_samples: 64
   batch_size: 16
-  jepa_steps: 200
+  jepa_steps: 10000
   probe_steps: 200
-  jepa_lr: 1.0e-3
+  jepa_lr: 2.0e-4
   probe_lr: 5.0e-3
+  tensorboard:
+    enabled: true
+    log_dir: runs/tpv_jepa_muon_10k
+    param_log_every: 500
   layer_schedule:
     enabled: true
     active_layers: 2

@@ -1,0 +1,8 @@
+_base_:
+  - ../base.yaml
+  - ../models/tpv_jepa_tiny.yaml
+
+experiment:
+  name: tpv_jepa_tiny_physical_ai_smoke
+  batch_size: 2
+  learning_rate: 1.0e-4

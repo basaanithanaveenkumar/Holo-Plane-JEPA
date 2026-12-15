@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Random Equal-Step Layer Freezing Without EMA — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./011-fixing-modal-collapse.html">Prev: Modal Collapse Fix</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 012 · Random Layer-Wise Training &amp; Collapse Study</span>
+    <h1>Random Equal-Step Layer Freezing Stops Variance Shrinkage &amp; Hits 4/4 Modes Without EMA</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Posts 010–011, updating every parameter at every step kept Ridge <code>R² = 0.81–0.85</code> and prevented
+      catastrophic collapse, yet two subtle symptoms remained: feature spread still drifted down from
+      <code>~0.05</code> to <code>0.013–0.014</code> over 200 steps, <code>PlaneProbe R²</code> sat at
+      <code>0.115–0.283</code>, and <code>DifferentiableSignedMatcher</code> subtraction (<code>W = -1</code>)
+      shrank to <code>1–5</code> slots per batch. We asked: if we freeze all layers except <strong>2 random
+      layers every 10 steps</strong> (rotating via a shuffled permutation queue so every layer gets equal updates),
+      and turn Exponential Moving Average (<code>EMA</code>) <strong>off</strong> (<code>use_ema: false</code>)
+      so the target branch also rotates updates across active layers, does model or modal collapse change?
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We implemented <code>LayerFreezeSchedule</code> in
+      <code>src/holo_plane_jepa/training/layer_freeze_schedule.py</code>, wired it into
+      <code>PlaneCollapseEvaluator</code> via <code>eval.layer_schedule</code> in
+      <code>configs/experiments/tpv_jepa_layer_schedule_probe.yaml</code>, and benchmarked both
+      <strong><code>per_component</code></strong> (<code>2</code> active encoder + <code>2</code> active predictor
+      groups) and <strong><code>global</code></strong> (<code>2</code> active groups across all <code>23</code>
+      layers) alongside <strong><code>matched</code></strong> vs. <strong><code>independent</code></strong>
+      target layer updates with <code>use_ema = false</code>.
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result (<code>BouncingBalls3DDataset</code>, <code>use_ema = false</code>):</strong>
+      <ul>
+        <li><strong>No Variance Shrinkage (3x–4x Higher <code>std</code>):</strong> Across <code>200</code> steps,
+          <code>std</code> stayed at <code>0.0435–0.0530</code> (vs. <code>0.0128–0.0142</code> for all-layer
+          training), and held at <strong><code>0.0405–0.0572</code> even after <code>600</code> steps</strong>.</li>
+        <li><strong>2x–3x Stronger Linear Probe <code>R²</code>:</strong> AdamW <code>PlaneProbe R²</code> rose from
+          <code>0.253 / 0.115 / 0.117</code> (all-layer EMA baseline) to
+          <strong><code>0.649 (HW) / 0.350 (DH) / 0.378 (WD)</code></strong> at 600 steps under
+          <code>global + matched</code>, while closed-form Ridge <code>R²</code> held at
+          <strong><code>0.844 / 0.820 / 0.853</code></strong>.</li>
+        <li><strong>Full <code>4/4</code> Active Modes &amp; 10x Signed Subtraction:</strong> Under
+          <code>global + matched</code> (<code>600</code> steps), both online and target hit
+          <strong><code>4/4</code> active top-1 modes on every plane</strong> (<code>cand_cos = 0.028–0.056</code>),
+          and <code>DifferentiableSignedMatcher</code> subtraction (<code>W = -1</code>) jumped from
+          <code>1–5</code> up to <strong><code>31–54</code> active slots</strong>.</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/layer_freeze_schedule.svg" alt="Random Equal-Step Layer Freezing Schedule Diagram" />
+      <p class="caption">
+        <strong>Figure 1 — Shuffled Window Layer Rotation:</strong> Notice how popping 2 layers per 10-step window from
+        a shuffled permutation keeps <code>L - 2</code> target layers anchored at previous weights even with
+        <code>use_ema = false</code>, avoiding target drift when <code>target_mode = matched</code>.
+      </p>
+    </div>
+
+    <h2>First-Principles Intuition: Why Layer Freezing Replaces EMA Stiffness</h2>
+    <p>
+      Think of training a Joint-Embedding Predictive Architecture (JEPA) like adjusting two mirrors facing each other.
+      When all 23 groups move every step without EMA (<code>use_ema = false</code>), the target mirror tracks every
+      tiny online contraction immediately. By freezing <code>21</code> of <code>23</code> layer groups per
+      10-step window and updating only the active <code>2</code> layers on both sides (<code>matched</code>):
+    </p>
+    <ul>
+      <li><code>L - 2</code> frozen layers act as a natural <strong>stiff structural anchor</strong>, preventing
+        <code>SigRegLoss</code> embeddings from contracting rapidly (<code>std</code> stays <code>0.040–0.057</code>).</li>
+      <li>Because each active layer sees a crisp objective against fixed neighbors before the next permutation draw,
+        modes do not rush into the same fallback and <code>W = -1</code> subtraction remains useful
+        (<code>31–112</code> pairs vs. <code>1–5</code>).</li>
+      <li><strong>Why <code>matched</code> beat <code>independent</code> target updates:</strong> When target layers
+        rotated on an independent random permutation, target routers lagged behind online mode assignments, dropping
+        target <code>top1</code> to <code>1/4–2/4</code> on <code>DH</code> or <code>WD</code>. Syncing only the
+        matching active target layers kept online and target aligned at <code>3/4–4/4</code>.</li>
+    </ul>
+
+    <h2>Measured Results on <code>BouncingBalls3DDataset</code> (<code>256</code> Train / <code>64</code> Val)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Configuration (<code>lr = 2e-4</code>)</th>
+          <th>Steps</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th><code>PlaneProbe R²</code></th>
+          <th>Online / Target <code>top1</code></th>
+          <th><code>cand_cos</code> | <code>W = -1</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Baseline All-Layers (<code>use_ema=true</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0142, 0.0129, 0.0131</code></td>
+          <td><code>0.253, 0.115, 0.117</code></td>
+          <td><code>3/4, 2/4, 4/4</code> | <code>4/4, 2/4, 4/4</code></td>
+          <td><code>0.007–0.022</code> | <code>5, 4, 1</code></td>
+        </tr>
+        <tr>
+          <td>Baseline All-Layers (<code>use_ema=false</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0140, 0.0128, 0.0130</code></td>
+          <td><code>0.283, 0.125, 0.141</code></td>
+          <td><code>3/4, 3/4, 3/4</code> | <code>3/4, 3/4, 3/4</code></td>
+          <td><code>0.005–0.022</code> | <code>5, 2, 1</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + independent</code> (<code>ema=false</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0470, 0.0433, 0.0438</code></td>
+          <td><code>0.614, 0.423, 0.419</code></td>
+          <td><code>3/4, 3/4, 3/4</code> | <code>3/4, 1/4, 4/4</code></td>
+          <td><code>0.024–0.050</code> | <code>66, 90, 111</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + independent</code> (<code>ema=true</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0468, 0.0430, 0.0435</code></td>
+          <td><code>0.622, 0.403, 0.391</code></td>
+          <td><code>3/4, 4/4, 4/4</code> | <code>2/4, 2/4, 1/4</code></td>
+          <td><code>0.022–0.044</code> | <code>65, 90, 112</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>ema=false</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0465, 0.0435, 0.0440</code></td>
+          <td><code>0.561, 0.435, 0.372</code></td>
+          <td><code>3/4, 4/4, 4/4</code> | <code>3/4, 4/4, 4/4</code></td>
+          <td><code>0.021–0.040</code> | <code>84, 64, 87</code></td>
+        </tr>
+        <tr>
+          <td><code>global + independent</code> (<code>ema=false</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0521, 0.0486, 0.0492</code></td>
+          <td><code>0.583, 0.362, 0.389</code></td>
+          <td><code>4/4, 2/4, 3/4</code> | <code>3/4, 2/4, 2/4</code></td>
+          <td><code>0.014–0.055</code> | <code>80, 75, 108</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>ema=false</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.0530, 0.0495, 0.0501</code></td>
+          <td><code>0.610, 0.362, 0.412</code></td>
+          <td><code>4/4, 4/4, 3/4</code> | <code>4/4, 4/4, 3/4</code></td>
+          <td><code>0.027–0.041</code> | <code>77, 106, 112</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>ema=false</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.0572, 0.0548, 0.0551</code></td>
+          <td><code>0.584, 0.320, 0.361</code></td>
+          <td><code>4/4, 3/4, 4/4</code> | <code>4/4, 3/4, 4/4</code></td>
+          <td><code>0.038–0.040</code> | <code>33, 34, 20</code></td>
+        </tr>
+        <tr>
+          <td><strong><code>global + matched</code> (<code>ema=false</code>)</strong></td>
+          <td><code>600</code></td>
+          <td><strong><code>0.0448, 0.0405, 0.0410</code></strong></td>
+          <td><strong><code>0.649, 0.350, 0.378</code></strong></td>
+          <td><strong><code>4/4, 4/4, 4/4</code> | <code>4/4, 4/4, 4/4</code></strong></td>
+          <td><strong><code>0.028–0.056</code> | <code>54, 54, 31</code></strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Honest Limits &amp; Tradeoffs</h2>
+    <ul>
+      <li><strong>Slower Per-Parameter Step Budget:</strong> Rotating <code>2</code> active groups out of <code>23</code>
+        (<code>global</code>) or <code>8</code>/<code>15</code> (<code>per_component</code>) means each individual layer
+        updates roughly <code>1/11th</code> to <code>1/4th</code> as often per wall-clock step, so matching total
+        per-layer optimizer updates requires <code>3x–10x</code> more forward/backward steps (our 600-step run confirmed
+        gains hold once layers take multiple turns).</li>
+      <li><strong><code>independent</code> Target Rotation Hurts Target Mode Balance:</strong> Updating target layers on
+        an unsynchronized random schedule lowered target <code>top1</code> diversity to <code>1/4–2/4</code> on side/front
+        planes; <code>matched</code> target updates solved this while keeping <code>use_ema = false</code>.</li>
+      <li><strong>Ridge Ceiling Unchanged:</strong> Closed-form Ridge <code>R²</code> stayed in the
+        <code>0.811–0.853</code> band across all runs, meaning the gain was primarily cleaner linear probe
+        conditioning (higher <code>std</code>, less contraction) and restored mode/sign activity rather than breaking
+        past ViT feature resolution.</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

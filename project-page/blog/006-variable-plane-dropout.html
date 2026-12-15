@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Variable 1-to-2 Plane Dropout &amp; 1/2/3-Plane Predictors — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./005-router-cross-plane-predictor.html">Prev: Router Predictor</a>
+        <a href="./007-router-load-balancing-wakeup.html">Next: Load-Balancing Wake-Up</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 006 · Multi-Plane Uncertainty &amp; Flexible Predictor Context</span>
+    <h1>Predicting All 3 Planes from Any 1, 2, or 3 Planes Under 1-to-2 Plane Dropout</h1>
+
+    <h2>Why</h2>
+    <p>
+      In real Physical AI environments, sensors or viewpoints can suffer severe occlusion. Rather than always giving
+      each predictor all <code>3</code> planes (or padding dropped planes with dummy tokens), we want each per-plane
+      predictor to accept a <strong>variable context of 1, 2, or 3 planes</strong>, while forcing training to drop
+      <strong>at least 1 and at most 2 planes</strong> every step so the model must handle extreme cross-plane uncertainty.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We updated <code>PlaneDropout</code> (<code>min_drop = 1, max_drop = 2, drop_prob = 1.0</code>) and
+      <code>TriPlaneJepaModel</code> so dropped planes are <strong>physically excluded</strong> from the assembled
+      context sequence. All <code>3</code> predictors still predict their target plane embeddings whether given
+      <code>1</code>, <code>2</code>, or <code>3</code> surviving planes.
+    </p>
+    <div class="callout">
+      <strong>Measured Result:</strong> Across <code>100</code> training steps on <code>BouncingBalls3DDataset</code>,
+      <code>PlaneDropout</code> dropped <code>1</code> plane in <code>51</code> steps and <code>2</code> planes in
+      <code>49</code> steps (never <code>0</code>, never <code>3</code>). At evaluation, all three predictors ran cleanly
+      on <code>3</code>, <code>2</code>, and <code>1</code> surviving planes (<code>loss_hw = 0.0000–0.0006</code>).
+      However, without an explicit variance regularizer (VICReg/SIGReg), feature variance still collapsed to
+      <code>std = 0.00036–0.00045</code> and Ridge <code>R²</code> stayed near <code>0</code>
+      (<code>-0.0167, -0.0475, -0.0548</code>).
+    </div>
+
+    <h2>1. How Variable Context Filtering Works</h2>
+    <div class="figure-card">
+      <img src="../assets/holo_plane_jepa_full_architecture.jpg" alt="Holo-Plane-JEPA complete Physical AI system architecture" />
+      <p class="caption">
+        <strong>Complete Architecture Created So Far:</strong> Variable <code>PlaneDropout</code> drops 1–2 planes
+        during training so <code>Cross-Plane Context</code> feeds 1, 2, or 3 planes into the three parallel
+        <code>RouterCrossPlanePredictor</code> heads against the configurable Target Branch.
+      </p>
+    </div>
+    <ul>
+      <li><strong>Training (<code>min_drop = 1, max_drop = 2</code>):</strong> On every batch, <code>1</code> or
+        <code>2</code> planes are sampled without replacement and excluded from <code>cross_ctx</code>, leaving
+        <code>1</code> or <code>2</code> surviving planes as input to <code>predictor_hw</code>,
+        <code>predictor_dh</code>, and <code>predictor_wd</code>.</li>
+      <li><strong>Evaluation (<code>forced_dropped_planes</code> or <code>eval()</code>):</strong> All
+        <code>3</code> planes can be passed (<code>0</code> dropped), or any <code>1</code> or <code>2</code> planes
+        can be dropped explicitly to benchmark uncertainty degradation.</li>
+    </ul>
+
+    <h2>2. Measured 1 / 2 / 3-Plane Evaluation Table</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Alignment Mode</th>
+          <th>Surviving Input Planes</th>
+          <th><code>loss_hw</code></th>
+          <th><code>loss_dh</code></th>
+          <th><code>loss_wd</code></th>
+          <th><code>prob_max_hw</code> vs. <code>sim_max_hw</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>soft_kl</code> (<code>std=0.00036</code>)</td>
+          <td><code>('hw', 'dh', 'wd')</code> (3 planes)</td>
+          <td><code>0.0003</code></td>
+          <td><code>0.0008</code></td>
+          <td><code>0.0002</code></td>
+          <td><code>0.487</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td><code>soft_kl</code></td>
+          <td><code>('dh', 'wd')</code> (2 planes)</td>
+          <td><code>0.0002</code></td>
+          <td><code>0.0009</code></td>
+          <td><code>0.0002</code></td>
+          <td><code>0.487</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td><code>soft_kl</code></td>
+          <td><code>('hw',)</code> (1 plane)</td>
+          <td><code>0.0006</code></td>
+          <td><code>0.0010</code></td>
+          <td><code>0.0003</code></td>
+          <td><code>0.488</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td><code>top1_mse</code> (<code>std=0.00045</code>)</td>
+          <td><code>('hw', 'dh', 'wd')</code> (3 planes)</td>
+          <td><code>0.0000</code></td>
+          <td><code>0.0000</code></td>
+          <td><code>0.0000</code></td>
+          <td><code>0.998</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td><code>top1_mse</code></td>
+          <td><code>('dh', 'wd')</code> (2 planes)</td>
+          <td><code>0.0000</code></td>
+          <td><code>0.0001</code></td>
+          <td><code>0.0001</code></td>
+          <td><code>0.998</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td><code>top1_mse</code></td>
+          <td><code>('hw',)</code> (1 plane)</td>
+          <td><code>0.0001</code></td>
+          <td><code>0.0001</code></td>
+          <td><code>0.0001</code></td>
+          <td><code>0.998</code> vs. <code>1.000</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Honest Takeaway</h2>
+    <p>
+      The variable <code>1/2/3</code>-plane architecture works cleanly end-to-end and passes all <code>38</code> tests.
+      At the same time, because no variance regularizer is active yet, the low latent loss across <code>1</code>,
+      <code>2</code>, and <code>3</code> planes still reflects predicting a collapsed constant embedding
+      (<code>std = 0.00036–0.00045</code>, Ridge <code>R² ≈ 0</code>). Pairing this variable-context architecture with
+      non-collapsing features remains the key next requirement.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+_base_:
+  - ../base.yaml
+  - ../models/jepa_vit_tiny.yaml
+
+experiment:
+  name: jepa_vit_tiny_smoke_test
+  batch_size: 2
+  learning_rate: 1.0e-4

@@ -1,0 +1,12 @@
+_base_:
+  - ../base.yaml
+  - ../models/tpv_jepa_tiny.yaml
+  - ../datasets/bouncing_balls_3d.yaml
+
+eval:
+  val_samples: 48
+  batch_size: 16
+  jepa_steps: 60
+  probe_steps: 200
+  jepa_lr: 1.0e-3
+  probe_lr: 5.0e-3

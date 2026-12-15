@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Camera-Calibrated 3D-to-2D TPV Lifting &amp; Unclamped Outputs — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./009-differentiable-signed-matcher.html">Prev: Signed Matcher</a>
+        <a href="./011-fixing-modal-collapse.html">Next: Fixing Modal Collapse</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 010 · Calibrated 3D-to-2D View Lifting &amp; Collapse Recovery</span>
+    <h1>True TPVFormer-Style Calibrated 3D-to-2D Lifting + Unclamped Outputs Stop Collapse</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Posts 004–009, even when our variance regularizers kept batch spread alive, linear probes on
+      <code>TpvViewLifter</code> outputs stalled around <code>R² ≈ 0</code>. An ablation revealed why:
+      our original <code>TpvViewLifter</code> used <strong>blind global cross-attention</strong> between learnable
+      plane queries and flattened camera tokens without knowing where any <code>(x, y, z)</code> voxel projects in
+      each camera image—scrambling Vision Transformer (ViT) Ridge <code>R²</code> from <code>0.8308</code> down to
+      <code>0.1657</code> (<code>HW</code>), <code>0.0400</code> (<code>DH</code>), and <code>0.0304</code> (<code>WD</code>)
+      even at initialization. Worse, a trailing <code>nn.LayerNorm</code> (<code>out_norm</code>) clamped token scale
+      right before Sketched Isotropic Gaussian Regularization (<code>SIGReg</code>), while disabling Exponential Moving
+      Average (<code>EMA</code>) and using a high learning rate (<code>1e-3</code>) drove embeddings straight into
+      <code>SigRegLoss</code>'s zero-gradient saddle (<code>std = 0.00024</code>).
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We upgraded <code>TpvViewLifter</code> to perform <strong>camera-calibrated 3D-to-2D Tri-Perspective View (TPV)
+      lifting</strong>, removed <code>out_norm</code>, enabled target <code>EMA (0.99)</code>, tuned the Joint-Embedding
+      Predictive Architecture (<code>JEPA</code>) learning rate to <code>2e-4</code>, and set <code>sigreg_weight = 1.0</code>.
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result on <code>BouncingBalls3DDataset</code>:</strong>
+      <ul>
+        <li><strong>Initialization Geometry Preserved:</strong> Untrained step-0 Ridge <code>R²</code> jumped from
+          <code>0.1657 / 0.0400 / 0.0304</code> (blind attention) to <code>0.8371 (HW) / 0.8162 (DH) / 0.8471 (WD)</code>
+          — matching raw ViT camera geometry across all three orthogonal planes.</li>
+        <li><strong>Zero Collapse After Training (<code>200</code> steps):</strong> Batch <code>std</code> stayed at
+          <code>0.01741 (HW) / 0.01602 (DH) / 0.01631 (WD)</code> (well above the <code>0.005</code> collapse floor, vs.
+          <code>0.00031</code> before).</li>
+        <li><strong>Trained Coordinates Recovered Across All 3 Planes:</strong> After <code>200</code> JEPA steps with
+          <code>sigreg_weight = 1.0</code>, AdamW <code>PlaneProbe R²</code> improved over step 0 on every plane
+          (<code>0.1517 → 0.2363</code> on <code>HW</code>, <code>0.1074 → 0.2110</code> on <code>DH</code>,
+          <code>0.1201 → 0.1973</code> on <code>WD</code>), while closed-form Ridge <code>R²</code> held at
+          <strong><code>0.8410 (HW) / 0.8106 (DH) / 0.8473 (WD)</code></strong>.</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/calibrated_tpv_projection.svg" alt="Camera-Calibrated 3D-to-2D TPV View Lifting Diagram" />
+      <p class="caption">
+        <strong>Figure 1 — Calibrated 3D-to-2D Lifting Pipeline:</strong> Notice how each <code>HW</code>, <code>DH</code>,
+        and <code>WD</code> cell defines <code>R = 4</code> 3D reference points along its orthogonal pillar, projects them
+        into the 3 calibrated cameras via pinhole intrinsics/extrinsics, combines <code>F.grid_sample</code> with spatially
+        biased cross-attention, and outputs unclamped latents.
+      </p>
+    </div>
+
+    <h2>How It Works (Step by Step from First Principles)</h2>
+    <p>
+      Imagine standing in a room with three cameras on the ceiling, left wall, and front wall. Suppose you want to know
+      what is floating at floor spot <code>(x, y)</code> in the bird's-eye plane <code>T^HW</code>:
+    </p>
+    <ol>
+      <li>
+        <strong>Drop a 3D Reference Pillar:</strong> At grid location <code>(x, y)</code>, we sample
+        <code>R = 4</code> heights <code>z_1, ..., z_4 ∈ [-0.65, 0.65]</code> inside the Physical AI bounding box.
+        (Similarly, side elevation <code>T^DH</code> samples along <code>x</code>, and front elevation <code>T^WD</code>
+        samples along <code>y</code>.)
+      </li>
+      <li>
+        <strong>Project 3D Points to Camera <code>(u, v)</code>:</strong> Using the camera rig's calibrated origin,
+        right, up, and forward basis vectors with focal length <code>f = 1.6</code>, each 3D point maps to normalized
+        image coordinates <code>(u, v) ∈ [-1, 1]^2</code>.
+      </li>
+      <li>
+        <strong>Sample Bilinearly &amp; Bias Cross-Attention:</strong> We sample 2D ViT feature maps at those exact
+        <code>(u, v)</code> locations via <code>F.grid_sample</code> (averaging valid projections), tag both plane queries
+        and camera patch tokens with explicit 2D coordinate embeddings (<code>plane_pos_proj</code>,
+        <code>cam_pos_proj</code>), and pass <code>attn_bias = -scale * min_r ||uv_query - uv_patch||²</code> into
+        <code>MultiHeadCrossAttention</code> so each query attends locally around its projected rays.
+      </li>
+      <li>
+        <strong>Do Not Clamp Before <code>SigRegLoss</code>:</strong> Removing <code>self.out_norm</code> ensures the
+        view lifter's output variance is free to respond to <code>SigRegLoss</code> instead of being compressed against
+        a small LayerNorm ceiling, while <code>use_ema: true (0.99)</code> and <code>lr = 2e-4</code> stop online contraction
+        from collapsing targets early.
+      </li>
+    </ol>
+
+    <h2>Measured Results on <code>BouncingBalls3DDataset</code> (<code>256</code> Train / <code>64</code> Val)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Configuration</th>
+          <th>Steps</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>AdamW <code>PlaneProbe R²</code> (<code>HW, DH, WD</code>)</th>
+          <th>Closed-Form Ridge <code>R²</code> (<code>HW, DH, WD</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Before: Blind Cross-Attn + <code>out_norm</code> (Untrained)</td>
+          <td><code>0</code></td>
+          <td><code>—</code></td>
+          <td><code>—</code></td>
+          <td><code>0.1657, 0.0400, 0.0304</code></td>
+        </tr>
+        <tr>
+          <td>Before: Blind + <code>out_norm</code>, <code>EMA=False, lr=1e-3, sigreg=0.1</code></td>
+          <td><code>100</code></td>
+          <td><code>0.00032, 0.00032, 0.00032</code> (Collapsed)</td>
+          <td><code>—</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td><strong>After: Calibrated 3D-to-2D (Untrained, No <code>out_norm</code>)</strong></td>
+          <td><code>0</code></td>
+          <td><code>0.05339, 0.05087, 0.05148</code></td>
+          <td><code>0.1517, 0.1074, 0.1201</code></td>
+          <td><strong><code>0.8371, 0.8162, 0.8471</code></strong></td>
+        </tr>
+        <tr>
+          <td>After: Calibrated + <code>EMA=0.99, lr=2e-4, sigreg=0.1</code></td>
+          <td><code>100</code></td>
+          <td><code>0.01981, 0.01824, 0.01864</code></td>
+          <td><code>0.0349, 0.0154, 0.0100</code></td>
+          <td><code>0.8374, 0.8243, 0.8575</code></td>
+        </tr>
+        <tr>
+          <td>After: Calibrated + <code>EMA=0.99, lr=2e-4, sigreg=0.1</code></td>
+          <td><code>200</code></td>
+          <td><code>0.01835, 0.01686, 0.01723</code></td>
+          <td><code>0.0617, 0.0347, 0.0168</code></td>
+          <td><code>0.8388, 0.8206, 0.8556</code></td>
+        </tr>
+        <tr>
+          <td><strong>After: Calibrated + <code>EMA=0.99, lr=2e-4, sigreg=1.0</code></strong></td>
+          <td><code>100</code></td>
+          <td><code>0.02001, 0.01847, 0.01881</code></td>
+          <td><code>0.2312, 0.1965, 0.1811</code></td>
+          <td><strong><code>0.8386, 0.8164, 0.8531</code></strong></td>
+        </tr>
+        <tr>
+          <td><strong>After: Calibrated + <code>EMA=0.99, lr=2e-4, sigreg=1.0</code></strong></td>
+          <td><code>200</code></td>
+          <td><code>0.01741, 0.01602, 0.01631</code></td>
+          <td><strong><code>0.2363, 0.2110, 0.1973</code></strong></td>
+          <td><strong><code>0.8410, 0.8106, 0.8473</code></strong></td>
+        </tr>
+        <tr>
+          <td>Controlled Ablation: <code>sigreg=1.0 + vicreg_hinge=1.0</code></td>
+          <td><code>200</code></td>
+          <td><code>0.95708, 0.95991, 0.95606</code></td>
+          <td><code>0.2935, 0.0879, 0.3022</code></td>
+          <td><code>0.6521, 0.5176, 0.6305</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Honest Limits &amp; Tradeoffs</h2>
+    <ul>
+      <li><strong>Slow <code>std</code> Decay Over Horizon:</strong> Even with <code>sigreg_weight = 1.0</code>,
+        <code>std</code> settles gently downward from <code>0.051–0.053</code> at step 0 to <code>0.020</code> at
+        step 100 and <code>0.016–0.017</code> at step 200; longer <code>1,000+</code> step schedules should be monitored
+        against the <code>0.005</code> collapse threshold.</li>
+      <li><strong><code>SIGReg = 1.0</code> vs. External VICReg Hinge:</strong> Adding a strong <code>relu(0.5 - std)</code>
+        hinge pushed <code>std</code> up to <code>~0.96</code>, which boosted <code>HW</code>/<code>WD</code> AdamW probes
+        but hurt <code>DH</code> AdamW probe (<code>0.0879</code>) and lowered Ridge <code>R²</code> (<code>0.52–0.65</code>).
+        Keeping pure <code>sigreg_weight = 1.0</code> yielded balanced coordinates across all three planes.</li>
+      <li><strong>Known Static Camera Assumption:</strong> Current projection buffers assume the fixed 3-camera Physical AI
+        rig from <code>BouncingBalls3DDataset</code>; dynamic multi-camera rigs (e.g., nuScenes) will later pass
+        per-sample intrinsics/extrinsics into <code>forward()</code>.</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

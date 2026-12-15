@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TPVFormer Lifting, Plane Dropout &amp; 3-Predictor JEPA — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./001-vit-jepa.html">Prev: ViT &amp; JEPA</a>
+        <a href="./003-bouncing-balls-collapse.html">Next: 3D Probe</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 002 · Tri-Plane Architecture</span>
+    <h1>Lifting Multi-Camera Views onto Tri-Planes: TPVFormer Lifting, Plane Dropout, and 3-Predictor JEPA</h1>
+
+    <h2>Why</h2>
+    <p>
+      Physical AI agents operate in 3D space. Dense 3D voxel grids scale as <code>O(HWD)</code>, while collapsing
+      everything onto a 2D Bird's-Eye View plane (<code>HW</code>) loses vertical height geometry (<code>DH</code>,
+      <code>WD</code>).
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We built <code>TpvViewLifter</code> (<code>HW, DH, WD</code>), <code>PlaneDropout</code> (drops at most one
+      context plane during training), three dedicated predictors (<code>predictor_hw</code>, <code>predictor_dh</code>,
+      <code>predictor_wd</code>) for cross-plane masked prediction, explicit step-by-step Q/K/V attention
+      (<code>return_details=True</code>), and a configurable <code>use_ema</code> flag.
+    </p>
+
+    <div class="figure-card">
+      <img src="../assets/tpv_triplane_lifting.jpg" alt="Multi-camera views lifted onto orthogonal HW, DH, WD planes" />
+      <p class="caption">
+        <strong>Figure 1 — TPV Lifting:</strong> Multi-camera views lift onto three orthogonal 2D planes
+        (<code>HW</code>, <code>DH</code>, <code>WD</code>), reducing complexity from <code>O(HWD)</code> to
+        <code>O(HW + DH + WD)</code>.
+      </p>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/cross_plane_jepa_dropout.jpg" alt="Cross-plane masked prediction with PlaneDropout and 3 predictors" />
+      <p class="caption">
+        <strong>Figure 2 — Cross-Plane Prediction &amp; Plane Dropout:</strong> When <code>DH</code> is dropped or
+        masked, surviving context from <code>HW</code> and <code>WD</code> feeds three parallel predictors to match
+        all three target plane embeddings.
+      </p>
+    </div>
+
+    <h2>Measured Smoke Check</h2>
+    <p>
+      With <code>1,884,864</code> parameters on synthetic multi-camera tensors <code>(2, 3, 3, 32, 32)</code> over
+      20 AdamW steps on CPU: Smooth L1 loss drops from <code>0.5259</code> to <code>0.0820</code>
+      (<code>use_ema=True</code>) and <code>0.2486</code> (<code>use_ema=False</code>).
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

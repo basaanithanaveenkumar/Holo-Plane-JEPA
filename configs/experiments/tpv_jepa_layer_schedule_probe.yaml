@@ -1,0 +1,21 @@
+_base_:
+  - ../base.yaml
+  - ../models/tpv_jepa_router_tiny.yaml
+  - ../datasets/bouncing_balls_3d.yaml
+
+model:
+  use_ema: false
+
+eval:
+  val_samples: 64
+  batch_size: 16
+  jepa_steps: 200
+  probe_steps: 200
+  jepa_lr: 2.0e-4
+  probe_lr: 5.0e-3
+  layer_schedule:
+    enabled: true
+    active_layers: 2
+    window_steps: 10
+    scope: global
+    target_mode: matched

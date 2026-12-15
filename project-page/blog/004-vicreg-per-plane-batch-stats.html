@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why Per-Plane Batch Variance Regularization Is Needed in TPV-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./003-bouncing-balls-collapse.html">Prev: 3D Probe</a>
+        <a href="./005-router-cross-plane-predictor.html">Next: Router Predictor</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 004 · Anti-Collapse Theory &amp; Empirical Findings</span>
+    <h1>Why Per-Plane, Batch-Wise Variance Regularization Is Needed in TPV-JEPA</h1>
+
+    <h2>Why</h2>
+    <p>
+      In a Joint-Embedding Predictive Architecture (JEPA), there is no pixel reconstruction loss anchoring embeddings
+      to raw RGB images. The predictor only tries to match the target encoder's embeddings:
+      <code>smooth_l1_loss(pred, target)</code>. If both branches learn to ignore the input scene and emit the
+      <strong>exact same constant vector</strong> for every frame, the prediction error instantly drops to
+      <code>0.000</code> — while all 3D <code>(x, y, z)</code> geometry is completely wiped out.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We tested adding a VICReg-style (Variance-Invariance-Covariance Regularization) penalty to
+      <code>TriPlaneJepaModel</code> following two strict rules: <strong>(1) regularize each plane
+      (<code>T^HW</code>, <code>T^DH</code>, <code>T^WD</code>) independently</strong>, and
+      <strong>(2) compute variance/covariance statistics across the batch dimension <code>B</code></strong>.
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result:</strong> Adding batch-wise per-plane VICReg rescued feature diversity by
+      <strong>~500x</strong> — raising validation batch standard deviation from <code>0.0001–0.0011</code> up to
+      <code>0.5175–0.5910</code> across all three planes. However, held-out <code>(x, y, z)</code> coordinate
+      <code>R²</code> on <code>BouncingBalls3DDataset</code> remained near <code>0</code> (<code>-0.0013</code> to
+      <code>-0.0591</code>) because <code>TpvViewLifter</code>'s unprojected global cross-attention averaged out
+      spatial coordinates (<code>ViT</code> tokens <code>R² = 0.8308</code> dropped to <code>0.04–0.16</code> inside
+      <code>TpvViewLifter</code> even before training). Because it did not solve <code>(x, y, z)</code> recovery
+      alone, we kept the codebase clean without merging that change yet and documented the full finding here.
+    </div>
+
+    <h2>1. How Constant-Vector Collapse Happens (Beginner Example)</h2>
+    <p>
+      Suppose you ask two students (the <strong>Context Encoder + Predictor</strong> and the <strong>Target Encoder</strong>)
+      to describe 3D scenes using <code>96</code>-dimensional numbers, and you grade them <em>only</em> on whether
+      their descriptions match each other.
+    </p>
+    <p>
+      What is the laziest way to score <code>100%</code>? Both students agree in advance:
+      <em>"No matter what image we see, always answer <code>[1, 1, 1, ..., 1]</code>!"</em>
+      Their prediction error becomes <code>0.0000</code>, yet their answers carry zero information about whether
+      a ball or car is on the left, right, or high in the air.
+    </p>
+    <p>
+      That is precisely what happened in our 3D Bouncing Balls probe without regularization: JEPA Smooth L1 loss
+      plummeted from <code>0.5307</code> to <code>0.0001–0.0003</code> while batch standard deviation collapsed from
+      <code>0.0393</code> down to <code>0.0001–0.0011</code>.
+    </p>
+
+    <h2>2. Rule 1 — Regularize Each Plane Independently</h2>
+    <p>
+      Even when you add a variance/covariance regularizer (such as <strong>VICReg</strong> or LeWorldModel's
+      <strong>SIGReg</strong> — Sketched Isotropic Gaussian Regularization), <em>where</em> you apply it matters:
+    </p>
+    <div class="math-block">L_total = L_smooth_l1(pred, target) + lambda_reg * ( R(T^HW) + R(T^DH) + R(T^WD) )</div>
+    <p>
+      <strong>Why not fuse the three planes first?</strong> Suppose we concatenated <code>[T^HW, T^DH, T^WD]</code>
+      and demanded an average variance of <code>1.0</code>. The Bird's-Eye View plane (<code>T^HW</code>) could
+      carry high variance (<code>1.5</code>) while the vertical height plane (<code>T^DH</code>) quietly collapsed
+      to <code>0.0</code>, and the fused average might still pass! Applying <code>R(·)</code> separately to
+      <code>T^HW</code>, <code>T^DH</code>, and <code>T^WD</code> guarantees that <strong>no single plane can
+      silently collapse</strong>.
+    </p>
+
+    <h2>3. Rule 2 — Compute Statistics Across the Batch Dimension <code>B</code></h2>
+    <p>
+      Each tri-plane tensor has shape <code>(B, N_p, D)</code>: <code>B</code> scenes in the mini-batch,
+      <code>N_p</code> spatial grid cells on the plane, and <code>D</code> feature channels. There is a subtle
+      trap if you normalize or compute variance over the wrong axis:
+    </p>
+
+    <div class="figure-card">
+      <img src="../assets/batch_vs_spatial_collapse.svg" alt="Comparison between spatial-only variance cheat and batch-dimension variance regularization" />
+      <p class="caption">
+        <strong>What to notice:</strong> On the left, computing variance across spatial tokens (<code>dim=1</code>)
+        lets the encoder output the exact same fixed checkerboard for every scene (spatial <code>std &gt; 1</code>,
+        but batch <code>std = 0</code>). On the right, centering and measuring variance across the batch dimension
+        (<code>dim=0</code>) forces every spatial location to actually respond to differences between physical scenes.
+      </p>
+    </div>
+
+    <h3>Step-by-Step Math for Each Plane <code>(B, N_p, D)</code></h3>
+    <ol>
+      <li><strong>Batch Mean &amp; Variance Hinge (across <code>dim=0</code>):</strong>
+        For each spatial cell and channel <code>(n, d)</code>, compute the standard deviation across the <code>B</code>
+        scenes in the batch: <code>std = sqrt(var(dim=0) + eps)</code>, and penalize <code>relu(gamma - std).mean()</code>.
+        This directly forces Scene 1 and Scene 2 to produce different embeddings at the same spatial cell.
+      </li>
+      <li><strong>Channel Decorrelation (Covariance Penalty):</strong>
+        After subtracting the per-token batch mean, flatten <code>(B * N_p, D)</code> and penalize the off-diagonal
+        entries of the <code>(D, D)</code> covariance matrix so different feature channels do not encode redundant copies
+        of the same scalar.
+      </li>
+    </ol>
+
+    <h2>4. Measured Results &amp; What Still Blocked <code>(x, y, z)</code> Recovery</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Setup (<code>256</code> Train / <code>64</code> Val, <code>120</code> Steps)</th>
+          <th>Batch <code>std</code> (<code>HW</code>, <code>DH</code>, <code>WD</code>)</th>
+          <th>Val Ridge <code>R²</code> (<code>HW</code>, <code>DH</code>, <code>WD</code>)</th>
+          <th>Takeaway</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>NoReg, <code>EMA=True</code>, <code>Drop=0.00</code></td>
+          <td><code>0.0011, 0.0011, 0.0011</code></td>
+          <td><code>-0.0162, -0.0476, -0.0544</code></td>
+          <td>Constant collapse</td>
+        </tr>
+        <tr>
+          <td>NoReg, <code>EMA=False</code>, <code>Drop=0.00</code></td>
+          <td><code>0.0001, 0.0001, 0.0001</code></td>
+          <td><code>-0.0168, -0.0476, -0.0548</code></td>
+          <td>Severe constant collapse</td>
+        </tr>
+        <tr>
+          <td>VICReg (<code>var=2.0</code>), <code>EMA=True</code>, <code>Drop=0.00</code></td>
+          <td><code>0.5175, 0.5179, 0.5177</code></td>
+          <td><code>-0.0048, -0.0169, -0.0375</code></td>
+          <td>Collapse prevented; <code>R² ≈ 0</code></td>
+        </tr>
+        <tr>
+          <td>VICReg (<code>var=2.0</code>), <code>EMA=False</code>, <code>Drop=0.00</code></td>
+          <td><code>0.5909, 0.5909, 0.5910</code></td>
+          <td><code>-0.0026, -0.0507, -0.0306</code></td>
+          <td>Collapse prevented; <code>R² ≈ 0</code></td>
+        </tr>
+        <tr>
+          <td>VICReg (<code>var=5.0</code>), <code>EMA=False</code>, <code>Drop=0.25</code></td>
+          <td><code>0.5327, 0.5335, 0.5331</code></td>
+          <td><code>-0.0013, -0.0139, -0.0591</code></td>
+          <td>Collapse prevented; <code>R² ≈ 0</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Why Was <code>R²</code> Still Zero Even When Variance Was Healthy?</h3>
+    <p>
+      Probing every stage of the pipeline independently isolated the exact bottleneck:
+    </p>
+    <ul>
+      <li>Raw RGB pixels Ridge <code>R²</code>: <strong><code>0.8662</code></strong></li>
+      <li><code>VisionTransformer</code> camera tokens Ridge <code>R²</code> (untrained): <strong><code>0.8308</code></strong></li>
+      <li>After <code>TpvViewLifter</code> (untrained): <strong><code>0.1657</code> (HW), <code>0.0400</code> (DH), <code>0.0304</code> (WD)</strong></li>
+    </ul>
+    <p>
+      <strong>Lesson:</strong> Per-plane batch-wise VICReg/SIGReg is <em>necessary</em> to prevent constant-vector
+      collapse, <strong>but not sufficient</strong> if the view lifter uses unprojected global cross-attention that
+      blurs camera patch coordinates before learning begins. Replacing blind global cross-attention with
+      <strong>camera-calibrated 3D reference-point projection</strong> (true TPVFormer deformable/spatial lifting)
+      paired with per-plane batch regularization is the next step.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

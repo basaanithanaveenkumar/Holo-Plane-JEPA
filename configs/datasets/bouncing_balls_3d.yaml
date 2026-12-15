@@ -1,0 +1,9 @@
+dataset:
+  type: BouncingBalls3DDataset
+  num_samples: 128
+  num_objects: 2
+  img_size: 32
+  box_half_extent: 0.55
+  min_radius: 0.16
+  max_radius: 0.24
+  seed: 42

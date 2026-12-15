@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fixing Predictor Modal Collapse: ModeDiversityLoss &amp; Clean InfoMax — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./010-calibrated-tpv-lifter.html">Prev: Calibrated TPV Lifter</a>
+        <a href="./012-layer-freeze-schedule.html">Next: Layer Freeze Schedule</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 011 · Stopping Predictor Modal Collapse</span>
+    <h1>Stopping Modal Collapse with <code>ModeDiversityLoss</code>, Attention-Contrast Pooling &amp; Clean InfoMax</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Post 010, our calibrated 3D-to-2D <code>TpvViewLifter</code> stopped <strong>encoder representation
+      collapse</strong> (<code>std = 0.0169–0.0184</code>, Ridge <code>R² = 0.81–0.85</code>). However, checking
+      the predictor routers revealed severe <strong>modal (mode) collapse</strong> across all three planes:
+      all 4 candidate predictors cloned into nearly identical vectors (pairwise cosine similarity
+      <code>cand_cos = 0.974–0.990</code>), every validation scene routed top-1 to the exact same mode
+      (<code>1/4</code> active), and <code>DifferentiableSignedMatcher</code> stopped using <code>-1</code>
+      subtraction (<code>W = -1</code> dropped to <code>0</code>). Three bugs caused this:
+      (1) no orthogonality penalty kept the 4 candidate heads distinct;
+      (2) plain <code>context_tokens.mean(dim=1)</code> had <code>0.9990</code> cosine similarity across scenes
+      because static box background dominated the average; and
+      (3) training balance loss only constrained <em>noisy</em> logits, letting Gaussian noise fake diversity
+      while noise-free <code>eval()</code> logits collapsed to <code>1/4</code>.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We introduced three targeted fixes in <code>LOSSES</code>, <code>NoiseBestKRouter</code>, and
+      <code>TriPlaneJepaModel</code>:
+      <strong>(1) <code>ModeDiversityLoss</code></strong> (registered in <code>LOSSES</code>) penalizing squared
+      off-diagonal cosine similarity across the <code>M = 4</code> candidate modes per sample and across the batch;
+      <strong>(2) attention-contrast pooling</strong> <code>(softmax(pool_linear(u)) - 1/N) · u</code> whose
+      zero-sum weights cancel shared scene background identically at <code>train()</code> (1–2 surviving planes) and
+      <code>eval()</code> (3 planes, even <code>B = 1</code>); and
+      <strong>(3) noise-free Clean InfoMax regularization</strong> computed directly on
+      <code>clean_probs = softmax(clean_logits)</code> with balanced router weights
+      (<code>align_weight = 0.1</code>, <code>infomax_loss_weight = 2.0</code>, <code>mode_diversity_weight = 1.0</code>).
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result (Step 200 on <code>BouncingBalls3DDataset</code>, <code>256</code> Train / <code>64</code> Val):</strong>
+      <ul>
+        <li><strong>Candidate Clones Eliminated:</strong> Pairwise candidate cosine similarity <code>cand_cos</code>
+          dropped from <code>0.990 / 0.974 / 0.983</code> down to
+          <strong><code>0.020 (HW) / 0.015 (DH) / 0.018 (WD)</code></strong>.</li>
+        <li><strong>Eval Top-1 Routing Restored:</strong> Active top-1 modes jumped from <code>1/4</code> on every
+          plane to <strong><code>3/4 (HW), 3/4 (DH), 4/4 (WD)</code></strong> online and
+          <strong><code>4/4 (HW), 3/4 (DH), 4/4 (WD)</code></strong> on target
+          (normalized router entropy <code>0.856–1.000</code>).</li>
+        <li><strong>Signed Matching &amp; 3D Geometry Preserved:</strong> <code>W = -1</code> stayed active
+          (<code>1 / 3 / 6</code>), batch <code>std</code> stayed non-collapsed
+          (<code>0.01500 / 0.01362 / 0.01388</code>), and Ridge <code>R²</code> held at
+          <strong><code>0.8435 (HW) / 0.8149 (DH) / 0.8462 (WD)</code></strong>.</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/anti_modal_collapse.svg" alt="Attention-Contrast Pooling, Clean InfoMax, and ModeDiversityLoss" />
+      <p class="caption">
+        <strong>Figure 1 — Anti-Modal-Collapse Design:</strong> Notice how zero-sum contrast pooling
+        <code>(alpha - 1/N)</code> cancels the <code>0.999</code> shared background, Clean InfoMax trains the
+        exact <code>clean_logits</code> evaluated at test time, and <code>ModeDiversityLoss</code> separates the 4
+        candidate hypotheses into orthogonal directions.
+      </p>
+    </div>
+
+    <h2>First-Principles Intuition: Why Noise and Mean Pooling Hid Collapse</h2>
+    <p>
+      Suppose four students are graded on a group project, and their teacher checks fairness by adding random
+      lottery numbers to each student's score during practice, while turning the lottery off on exam day:
+    </p>
+    <ul>
+      <li>
+        <strong>Why attention-contrast beats <code>mean(dim=1)</code>:</strong> Averaging all tokens on a 3D plane
+        sums mostly empty walls, giving <code>0.9990</code> cosine similarity across distinct scenes. Subtracting a
+        learned weighted average from the uniform average <code>w = softmax(scores) - 1/N</code> sums to
+        <code>0</code>, so any constant wall background multiplies by <code>0</code> and disappears—exposing where
+        the moving balls actually differ, without any train-vs-eval buffer mismatch from <code>PlaneDropout</code>.
+      </li>
+      <li>
+        <strong>Why Clean InfoMax stops exam-day collapse:</strong> Penalizing
+        <code>H(clean_probs | scene) + 2 · (1 - H(mean_x clean_probs))</code> directly on noise-free
+        <code>clean_logits</code> forces the deterministic router used at <code>eval()</code> to make confident
+        decisions per scene while spreading top-1 assignments across all 4 modes.
+      </li>
+    </ul>
+
+    <h2>Measured Before vs. After (<code>200</code> Steps, <code>BouncingBalls3DDataset</code>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Variant</th>
+          <th><code>cand_cos</code> (<code>HW, DH, WD</code>)</th>
+          <th>Online <code>top1</code> (Eval)</th>
+          <th>Target <code>top1</code> (Eval)</th>
+          <th><code>W = -1</code> Count</th>
+          <th>Batch <code>std</code> &amp; Ridge <code>R²</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Before (Post 010 Baseline)</td>
+          <td><code>0.990, 0.974, 0.983</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>0, 0, 0</code></td>
+          <td><code>0.0174–0.0184</code> | <code>0.81–0.85</code></td>
+        </tr>
+        <tr>
+          <td>+ <code>ModeDiversityLoss</code> only (mean pool)</td>
+          <td><code>0.018, 0.015, 0.023</code></td>
+          <td><code>1/4, 1/4, 1/4</code></td>
+          <td><code>1/4, 1/4, 3/4</code></td>
+          <td><code>3, 6, 2</code></td>
+          <td><code>0.0166–0.0184</code> | <code>0.81–0.85</code></td>
+        </tr>
+        <tr>
+          <td><strong>+ Attention-Contrast + Clean InfoMax (Final)</strong></td>
+          <td><strong><code>0.020, 0.015, 0.018</code></strong></td>
+          <td><strong><code>3/4, 3/4, 4/4</code></strong></td>
+          <td><strong><code>4/4, 3/4, 4/4</code></strong></td>
+          <td><strong><code>1, 3, 6</code></strong></td>
+          <td><strong><code>0.0136–0.0150</code> | <code>0.81–0.85</code></strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Honest Limits &amp; Tradeoffs</h2>
+    <ul>
+      <li><strong><code>HW</code> Online Specialization Still Developing:</strong> By step 200, <code>DH</code>
+        and <code>WD</code> reach near-uniform balanced entropy (<code>0.999–1.000</code>), whereas <code>HW</code>
+        online still leans toward modes <code>0</code> and <code>3</code> (<code>[0.420, 0.074, 0.127, 0.379]</code>,
+        <code>3/4</code> top-1 active).</li>
+      <li><strong>Mild Tradeoff in <code>PlaneProbe</code> &amp; <code>std</code>:</strong> Adding
+        <code>infomax_loss_weight = 2.0</code> and <code>balance_loss_weight = 1.0</code> lowered step-200
+        <code>std</code> slightly from <code>0.016–0.018</code> to <code>0.0136–0.0150</code> and AdamW
+        <code>PlaneProbe R²</code> to <code>0.3293 / 0.1819 / 0.1274</code> while keeping closed-form Ridge
+        <code>R²</code> intact at <code>0.8149–0.8462</code>.</li>
+      <li><strong>Small Signed Subtraction Share:</strong> With orthogonal modes, <code>W = -1</code> stays active
+        (<code>1–6</code> pairs per batch) rather than collapsing to <code>0</code>, though most pairs remain
+        <code>0</code> or <code>+1</code>.</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

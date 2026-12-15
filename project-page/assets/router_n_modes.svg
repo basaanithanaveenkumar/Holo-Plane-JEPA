@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="880" height="340" rx="12" fill="#0b1120"/>
+  <text x="440" y="30" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">RouterCrossPlanePredictor: N Mode Predictors + Target Similarity Alignment</text>
+
+  <!-- Context Box -->
+  <rect x="28" y="122" width="168" height="96" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="112" y="152" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Cross-Plane Context</text>
+  <text x="112" y="172" text-anchor="middle" fill="#bae6fd" font-size="11">(HW, DH, WD) visible tokens</text>
+  <text x="112" y="190" text-anchor="middle" fill="#94a3b8" font-size="11">(B, N_ctx, D)</text>
+
+  <!-- NoiseBestKRouter -->
+  <rect x="242" y="54" width="210" height="72" rx="8" fill="#1e1b4b" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="347" y="78" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">NoiseBestKRouter</text>
+  <text x="347" y="96" text-anchor="middle" fill="#ddd6fe" font-size="11">logits = gate(x) + softplus(noise) * eps</text>
+  <text x="347" y="114" text-anchor="middle" fill="#c4b5fd" font-size="11">Probs p = [p1, p2, p3, p4]</text>
+
+  <!-- N=4 Mode Predictors -->
+  <rect x="242" y="156" width="210" height="136" rx="8" fill="#0f292e" stroke="#34d399" stroke-width="1.5"/>
+  <text x="347" y="178" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">N = 4 Mode Predictors</text>
+  <text x="347" y="200" text-anchor="middle" fill="#a7f3d0" font-size="11">Mode 1 Predictor → y_hat_1</text>
+  <text x="347" y="220" text-anchor="middle" fill="#a7f3d0" font-size="11">Mode 2 Predictor → y_hat_2</text>
+  <text x="347" y="240" text-anchor="middle" fill="#a7f3d0" font-size="11">Mode 3 Predictor → y_hat_3</text>
+  <text x="347" y="260" text-anchor="middle" fill="#a7f3d0" font-size="11">Mode 4 Predictor → y_hat_4</text>
+  <text x="347" y="280" text-anchor="middle" fill="#6ee7b7" font-size="10">Shape: (B, 4, N_tgt, D)</text>
+
+  <!-- Weighted combination -->
+  <rect x="502" y="156" width="156" height="82" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="580" y="182" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Weighted Mode Sum</text>
+  <text x="580" y="202" text-anchor="middle" fill="#bae6fd" font-size="11">y_hat = sum(p_i * y_hat_i)</text>
+  <text x="580" y="220" text-anchor="middle" fill="#94a3b8" font-size="11">(B, N_tgt, D)</text>
+
+  <!-- Target & Similarity Alignment -->
+  <rect x="700" y="54" width="156" height="106" rx="8" fill="#4a044e" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="778" y="78" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Target Alignment</text>
+  <text x="778" y="98" text-anchor="middle" fill="#fbcfe8" font-size="11">s_i = cos_sim(y_hat_i, y)</text>
+  <text x="778" y="118" text-anchor="middle" fill="#fbcfe8" font-size="11">soft_kl: KL(p || softmax(s))</text>
+  <text x="778" y="138" text-anchor="middle" fill="#f9a8d4" font-size="11">top1_mse: max(p) == max(s%)</text>
+
+  <rect x="700" y="186" width="156" height="52" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="778" y="208" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">Latent Loss</text>
+  <text x="778" y="226" text-anchor="middle" fill="#a7f3d0" font-size="11">Smooth L1 (Mix + Best Mode)</text>
+
+  <!-- Arrows -->
+  <path d="M 196 150 L 238 92" stroke="#a78bfa" stroke-width="2" fill="none" marker-end="url(#arr-p)"/>
+  <path d="M 196 184 L 238 220" stroke="#34d399" stroke-width="2" fill="none" marker-end="url(#arr-g)"/>
+  <path d="M 452 90 L 696 90" stroke="#f472b6" stroke-width="2" fill="none" marker-end="url(#arr-pk)"/>
+  <path d="M 452 104 L 498 182" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4,3" fill="none" marker-end="url(#arr-p)"/>
+  <path d="M 452 212 L 498 202" stroke="#34d399" stroke-width="2" fill="none" marker-end="url(#arr-g)"/>
+  <path d="M 452 200 L 696 122" stroke="#f472b6" stroke-width="1.8" stroke-dasharray="4,3" fill="none" marker-end="url(#arr-pk)"/>
+  <path d="M 658 206 L 696 210" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arr-c)"/>
+
+  <text x="440" y="320" text-anchor="middle" fill="#94a3b8" font-size="11">Tested with NoiseBestKRouter logit noise alone and with LearnedGaussianNoise on embeddings (without SIGReg/VICReg).</text>
+
+  <defs>
+    <marker id="arr-p" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#a78bfa"/></marker>
+    <marker id="arr-g" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#34d399"/></marker>
+    <marker id="arr-pk" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#f472b6"/></marker>
+    <marker id="arr-c" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#38bdf8"/></marker>
+  </defs>
+</svg>

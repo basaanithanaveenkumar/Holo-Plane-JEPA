@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Holo-Plane-JEPA (TPV-JEPA) — Physical AI World Model</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <span class="brand">Holo-Plane-JEPA (TPV-JEPA)</span>
+      <div class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#verification">Verification</a>
+        <a href="#blog">Blog</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="hero">
+      <span class="pill">Physical AI · 3D/4D Tri-Perspective View World Model</span>
+      <h1>Holo-Plane-JEPA (TPV-JEPA)</h1>
+      <p class="subtitle">
+        Self-supervised 3D/4D Tri-Perspective View world model using Joint-Embedding Predictive Architectures
+        for Physical AI — lifting multi-camera visual streams onto orthogonal (HW, DH, WD) planes without
+        cubic O(HWD) voxel costs or pixel rendering overhead.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./blog/002_triplane_tpv_jepa.md">Read TPV-JEPA Deep Dive</a>
+        <a class="btn" href="./blog/README.md">All Engineering Posts</a>
+        <a class="btn" href="../README.md">Repository README</a>
+      </div>
+    </header>
+
+    <section id="overview">
+      <h2>Core Physical AI Innovations</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>TPVFormer-Style View Lifting</h3>
+          <p>
+            <code>TpvViewLifter</code> lifts multi-camera image tokens onto three orthogonal 2D grids
+            (<code>HW</code>, <code>DH</code>, <code>WD</code>) via camera-tagged cross-attention and
+            cross-plane self-attention.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Plane Dropout Anti-Collapse</h3>
+          <p>
+            <code>PlaneDropout</code> randomly replaces up to one entire context plane during training
+            (weighted toward dropping BEV <code>HW</code>), preventing single-plane shortcuts while
+            preserving at least two surviving planes.
+          </p>
+        </div>
+        <div class="card">
+          <h3>3-Predictor Cross-Plane JEPA</h3>
+          <p>
+            Three independent <code>CrossPlanePredictor</code> heads (<code>predictor_hw</code>,
+            <code>predictor_dh</code>, <code>predictor_wd</code>) reconstruct masked regions across
+            all three planes using surviving cross-plane context.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Configurable EMA &amp; Clean Code</h3>
+          <p>
+            <code>TriPlaneJepaModel</code> exposes <code>use_ema</code> (momentum EMA vs. direct sync)
+            and readable, step-by-step Q/K/V attention (<code>return_details=True</code>) with shape
+            annotations on every forward line.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>Visual Architecture</h2>
+
+      <div class="figure-card">
+        <img src="./assets/tpv_triplane_lifting.jpg" alt="Multi-camera Physical AI views lifted onto 3D Tri-Perspective View planes HW, DH, WD" />
+        <p class="caption">
+          <strong>Figure 1 — Multi-Camera TPV Lifting:</strong> Multi-camera views from a Physical AI scene
+          are encoded by <code>VisionTransformer</code> and lifted via <code>TpvViewLifter</code> onto three
+          orthogonal feature planes: horizontal ground (<code>HW</code>), side elevation (<code>DH</code>),
+          and front elevation (<code>WD</code>).
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/cross_plane_jepa_dropout.jpg" alt="Cross-Plane Masked Prediction with Plane Dropout and 3 Predictors" />
+        <p class="caption">
+          <strong>Figure 2 — Cross-Plane Prediction &amp; Plane Dropout:</strong> When a plane such as
+          <code>DH</code> is dropped or masked, surviving context from <code>HW</code> and <code>WD</code>
+          feeds three parallel predictors to match all three target plane embeddings from the target encoder.
+        </p>
+      </div>
+    </section>
+
+    <section id="verification">
+      <h2>Measured Verification (CPU Smoke Checks)</h2>
+      <p class="subtitle" style="margin: 0 0 1rem; text-align: left;">
+        Measured directly with <code>pytest</code> and <code>torch 2.15.0</code> on CPU. Synthetic smoke runs
+        validate architecture shapes, gradients, and EMA toggles; real driving/robotics dataset benchmarks are
+        future milestones.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Observed Output</th>
+            <th>Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>pytest -v</code> suite</td>
+            <td><strong>20 passed</strong> in <code>2.47s</code></td>
+            <td>Config inheritance, registries, ViT, attention details, <code>TpvViewLifter</code>, <code>PlaneDropout</code>, <code>TriPlaneJepaModel</code></td>
+          </tr>
+          <tr>
+            <td>Model parameters (<code>tpv_jepa_smoke_test.yaml</code>)</td>
+            <td><code>1,884,864</code> total</td>
+            <td>Backbone <code>467,616</code> · Lifter <code>303,264</code> · 3 Predictors <code>114,336 x 3</code> · Target <code>770,880</code></td>
+          </tr>
+          <tr>
+            <td>20-step smoke run (<code>use_ema=True</code>)</td>
+            <td>Loss <code>0.5259 → 0.0820</code> in <code>0.471s</code></td>
+            <td>Per-plane final losses: <code>HW 0.0945</code>, <code>DH 0.0870</code>, <code>WD 0.0645</code></td>
+          </tr>
+          <tr>
+            <td>20-step smoke run (<code>use_ema=False</code>)</td>
+            <td>Loss <code>0.5259 → 0.2486</code> in <code>0.422s</code></td>
+            <td>Direct target weight sync (<code>momentum=0.0</code>)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="blog">
+      <h2>Engineering Blog Posts</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3><a href="./blog/001_vit_and_jepa_from_scratch.md">001 — Config System, ViT &amp; Minimal JEPA</a></h3>
+          <p>
+            Building recursive <code>_base_</code> YAML config loading, component registries, and a from-scratch
+            2D Vision Transformer JEPA baseline.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/002_triplane_tpv_jepa.md">002 — TPV Lifting, Plane Dropout &amp; 3 Predictors</a></h3>
+          <p>
+            Extending the world model to Physical AI tri-planes (<code>HW</code>, <code>DH</code>,
+            <code>WD</code>) with <code>PlaneDropout</code>, cross-plane masking, and configurable EMA.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/003_bouncing_balls_plane_collapse.md">003 — 3D Bouncing Balls Collapse Probe</a></h3>
+          <p>
+            Probing <code>HW</code>, <code>DH</code>, and <code>WD</code> independently on synthetic 3D
+            spheres—exposing total representation collapse without variance regularization.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI World Model · Spec-driven, one-class-per-file PyTorch architecture.
+    </footer>
+  </main>
+</body>
+</html>

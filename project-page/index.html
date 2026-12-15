@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Holo-Plane-JEPA (TPV-JEPA) — Physical AI World Model</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="./index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#verification">Verification</a>
+        <a href="./blog/index.html">Blog</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="hero">
+      <span class="pill">Physical AI · 3D/4D Tri-Perspective View World Model</span>
+      <h1>Holo-Plane-JEPA (TPV-JEPA)</h1>
+      <p class="subtitle">
+        Self-supervised 3D/4D Tri-Perspective View world model using Joint-Embedding Predictive Architectures for
+        Physical AI — lifting multi-camera visual streams onto orthogonal (<code>HW</code>, <code>DH</code>,
+        <code>WD</code>) planes without cubic <code>O(HWD)</code> voxel costs or pixel rendering overhead.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./blog/012-layer-freeze-schedule.html">Read Layer Freezing Study</a>
+        <a class="btn" href="./blog/index.html">Engineering Blog (12 Posts)</a>
+        <a class="btn" href="https://github.com/basaanithanaveenkumar/Holo-Plane-JEPA">GitHub Repository</a>
+      </div>
+    </header>
+
+    <section id="overview">
+      <h2>Core Physical AI Innovations</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>TPVFormer-Style View Lifting</h3>
+          <p>
+            <code>TpvViewLifter</code> lifts multi-camera image tokens onto three orthogonal 2D grids
+            (<code>HW</code>, <code>DH</code>, <code>WD</code>) via camera-tagged cross-attention and
+            cross-plane self-attention.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Plane Dropout Anti-Collapse</h3>
+          <p>
+            <code>PlaneDropout</code> randomly replaces up to one entire context plane during training
+            (weighted toward dropping BEV <code>HW</code>), preventing single-plane shortcuts while preserving
+            at least two surviving planes.
+          </p>
+        </div>
+        <div class="card">
+          <h3>3-Predictor Cross-Plane JEPA</h3>
+          <p>
+            Three independent <code>CrossPlanePredictor</code> heads (<code>predictor_hw</code>,
+            <code>predictor_dh</code>, <code>predictor_wd</code>) reconstruct masked regions across all three
+            planes using surviving cross-plane context.
+          </p>
+        </div>
+        <div class="card">
+          <h3>3D Bouncing Balls Collapse Probe</h3>
+          <p>
+            <code>BouncingBalls3DDataset</code> + <code>PlaneCollapseEvaluator</code> probe <code>HW</code>,
+            <code>DH</code>, and <code>WD</code> independently for <code>(x, y)</code>, <code>(y, z)</code>,
+            and <code>(x, z)</code>—exposing representation collapse and guiding variance-regularized designs.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>Visual Architecture &amp; Diagnostics</h2>
+
+      <div class="figure-card">
+        <img src="./assets/holo_plane_jepa_full_architecture.jpg" alt="Holo-Plane-JEPA complete Physical AI system architecture" />
+        <p class="caption">
+          <strong>Complete System Architecture:</strong> Multi-camera Physical AI views pass through
+          <code>VisionTransformer</code>, <code>TpvViewLifter</code> (<code>HW, DH, WD</code>), variable
+          <code>PlaneDropout</code> (1–2 dropped planes), three parallel <code>RouterCrossPlanePredictor</code>s,
+          the configurable EMA/sync Target Branch, and <code>BouncingBalls3DDataset</code> collapse probing.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/tpv_triplane_lifting.jpg" alt="Multi-camera Physical AI views lifted onto 3D Tri-Perspective View planes HW, DH, WD" />
+        <p class="caption">
+          <strong>Figure 1 — Multi-Camera TPV Lifting:</strong> Multi-camera views from a Physical AI scene
+          are encoded by <code>VisionTransformer</code> and lifted via <code>TpvViewLifter</code> onto three
+          orthogonal feature planes: horizontal ground (<code>HW</code>), side elevation (<code>DH</code>),
+          and front elevation (<code>WD</code>).
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/cross_plane_jepa_dropout.jpg" alt="Cross-Plane Masked Prediction with Plane Dropout and 3 Predictors" />
+        <p class="caption">
+          <strong>Figure 2 — Cross-Plane Prediction &amp; Plane Dropout:</strong> When a plane such as
+          <code>DH</code> is dropped or masked, surviving context from <code>HW</code> and <code>WD</code>
+          feeds three parallel predictors to match all three target plane embeddings from the target encoder.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/batch_vs_spatial_collapse.svg" alt="Why batch-dimension statistics prevent spatial-only collapse" />
+        <p class="caption">
+          <strong>Figure 3 — Batch vs. Spatial Statistics:</strong> Regularizing each plane independently across
+          the batch dimension (<code>dim=0</code>) prevents the encoder from emitting a fixed scene-agnostic pattern.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/router_cross_plane_predictor.jpg" alt="RouterCrossPlanePredictor with N=4 mode predictors and target similarity alignment" />
+        <p class="caption">
+          <strong>Figure 4 — Multi-Mode Router Predictor:</strong> Each plane runs <code>N = 4</code> mode predictors
+          combined by <code>NoiseBestKRouter</code>, aligning router probabilities with cosine similarity to the
+          target latent.
+        </p>
+      </div>
+
+      <div class="figure-card">
+        <img src="./assets/router_load_balancing_wakeup.jpg" alt="RouterCrossPlanePredictor with Exploration Noise and Load-Balancing Bias waking up dead modes" />
+        <p class="caption">
+          <strong>Figure 5 — Router Wake-Up &amp; Load Balancing:</strong> Usage-based load-balancing bias and
+          decaying exploration noise wake up dead modes (<code>entropy 0.583 → 0.812</code> under <code>soft_kl</code>).
+        </p>
+      </div>
+    </section>
+
+    <section id="verification">
+      <h2>Measured Verification (CPU Suite &amp; Diagnostic Runs)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Observed Output</th>
+            <th>Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>pytest -v</code> suite</td>
+            <td><strong>26 passed</strong> in <code>1.78s</code></td>
+            <td>Configs, registries, ViT, attention details, <code>TpvViewLifter</code>, <code>PlaneDropout</code>, <code>TriPlaneJepaModel</code>, <code>BouncingBalls3DDataset</code></td>
+          </tr>
+          <tr>
+            <td>Baseline <code>TriPlaneJepaModel</code> (80 steps, unregularized)</td>
+            <td><code>std: 0.00015–0.00114</code>, <code>R² ≈ 0</code></td>
+            <td>Total constant-vector collapse detected by <code>PlaneCollapseEvaluator</code></td>
+          </tr>
+          <tr>
+            <td>Per-plane batch VICReg ablation (120 steps)</td>
+            <td><code>std: 0.5175–0.5910</code> (~500x), <code>R² ≈ 0</code></td>
+            <td>Prevented constant collapse; isolated unprojected <code>TpvViewLifter</code> spatial blurring (<code>0.83 → 0.04–0.16</code>)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="blog">
+      <h2>Engineering Blog Posts</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3><a href="./blog/012-layer-freeze-schedule.html">012 — Random Equal-Step Layer Freezing Without EMA</a></h3>
+          <p>
+            Rotates <code>2</code> active layers per <code>10</code> steps across encoder, predictor, and target with
+            <code>use_ema = false</code>—keeping <code>std = 0.041–0.057</code>, lifting <code>PlaneProbe R²</code>
+            to <code>0.649</code>, and achieving <code>4/4</code> active modes.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/011-fixing-modal-collapse.html">011 — Stopping Modal Collapse (ModeDiversityLoss + Clean InfoMax)</a></h3>
+          <p>
+            Eliminates cloned candidate heads (<code>cand_cos 0.99 → 0.015–0.020</code>) and <code>1/4</code>
+            eval routing collapse (<code>top1 → 3/4–4/4</code>) while keeping Ridge <code>R² = 0.81–0.85</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/010-calibrated-tpv-lifter.html">010 — Calibrated 3D-to-2D TPV Lifting &amp; Collapse Recovery</a></h3>
+          <p>
+            3D-to-2D pinhole projection + <code>F.grid_sample</code> + unclamped outputs + <code>EMA=0.99</code>
+            stopping collapse and holding Ridge <code>R² = 0.81–0.85</code> across all 3 planes.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/009-differentiable-signed-matcher.html">009 — Differentiable Signed Matcher &amp; SIGReg</a></h3>
+          <p>
+            Ternary <code>{-1, 0, +1}</code> Gumbel-Softmax STE matching (addition, subtraction, 1-to-1) with
+            per-plane <code>SigRegLoss</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/008-sigreg-and-sinkhorn-ablations.html">008 — Candidate Modes, SIGReg &amp; Sinkhorn</a></h3>
+          <p>
+            Unblended two-sided candidate routing with per-plane <code>SigRegLoss</code> and
+            <code>SinkhornKnoppLoss</code> ablations.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/007-router-load-balancing-wakeup.html">007 — Waking Up Dead Mode Predictors</a></h3>
+          <p>
+            Brief exploration noise + load-balancing bias lifting active modes from <code>2/4</code> to
+            <code>3/4</code> under <code>soft_kl</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/006-variable-plane-dropout.html">006 — Variable 1-to-2 Plane Dropout</a></h3>
+          <p>
+            Predictors accept 1, 2, or 3 surviving planes dynamically while training always drops 1 or 2 planes.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/005-router-cross-plane-predictor.html">005 — RouterCrossPlanePredictor &amp; Learned Noise vs. SIGReg</a></h3>
+          <p>
+            Multi-mode prediction with <code>n = 4</code> predictors per plane, target similarity alignment, and
+            6-way collapse ablation testing learned Gaussian noise.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/004-vicreg-per-plane-batch-stats.html">004 — Why Per-Plane Batch Variance Regularization Is Needed</a></h3>
+          <p>
+            Why constant collapse happens under Smooth L1 JEPA loss, why each plane must be regularized separately
+            across batch <code>B</code>, and what our experiment revealed.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/003-bouncing-balls-collapse.html">003 — 3D Bouncing Balls Collapse Probe</a></h3>
+          <p>
+            Pure-PyTorch 3-camera 3D sphere benchmark probing <code>HW</code>, <code>DH</code>, and <code>WD</code>
+            independently.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/002-tpv-jepa.html">002 — TPV Lifting, Plane Dropout &amp; 3 Predictors</a></h3>
+          <p>
+            Multi-camera tri-plane lifting, <code>PlaneDropout</code>, cross-plane masking, and configurable EMA.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./blog/001-vit-jepa.html">001 — Config System, ViT &amp; Minimal JEPA</a></h3>
+          <p>
+            Recursive <code>_base_</code> YAML config loading, registries, and from-scratch ViT JEPA baseline.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Deployed from <code>project-page/</code> · Physical AI World Model
+    </footer>
+  </main>
+</body>
+</html>

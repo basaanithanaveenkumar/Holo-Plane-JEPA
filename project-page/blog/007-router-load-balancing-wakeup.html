@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Waking Up Dead Mode Predictors with Exploration Noise &amp; Load-Balancing Bias — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./006-variable-plane-dropout.html">Prev: 1-2 Plane Dropout</a>
+        <a href="./008-sigreg-and-sinkhorn-ablations.html">Next: SIGReg &amp; Sinkhorn</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 007 · Router Mode Balancing &amp; Exploration</span>
+    <h1>Waking Up Dead Mode Predictors with Brief Exploration Noise &amp; Load-Balancing Bias</h1>
+
+    <h2>Why</h2>
+    <p>
+      In a multi-mode <code>RouterCrossPlanePredictor</code> with <code>N = 4</code> mode predictors per plane, one
+      mode often gets slightly lucky at step 0, wins all the gradient updates, and turns the remaining <code>3</code>
+      modes into <strong>dead predictors</strong> (receiving zero routing probability). To wake up dead modes, we
+      combined brief decaying exploration noise with an auxiliary-bias + Switch-style load-balancing loss.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We added three mechanisms to <code>NoiseBestKRouter</code> and <code>TriPlaneJepaModel</code>:
+      <strong>(1) load-balancing bias</strong> <code>balance_bias_strength * (1/N - ema_usage)</code> on training
+      logits, <strong>(2) brief exploration noise</strong> decaying linearly over <code>exploration_steps = 40</code>,
+      and <strong>(3) Switch-style balance loss</strong> <code>N * sum(f_i * P_i)</code>.
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result:</strong>
+      <ul>
+        <li><strong>Dead Modes Woke Up Under <code>soft_kl</code>:</strong> Active modes on <code>HW</code> rose from
+          <code>2/4</code> (<code>entropy = 0.583</code>, <code>probs = [0.021, 0.005, 0.487, 0.487]</code>) to
+          <strong><code>3/4</code></strong> (<strong><code>entropy = 0.812</code></strong>,
+          <code>probs = [0.297, 0.325, 0.372, 0.006]</code>).</li>
+        <li><strong>Why <code>top1_mse</code> Still Monopolized (<code>1/4</code>):</strong> Under
+          <code>top1_mse</code>, <code>CrossEntropy + MSE(max_p, 1.0)</code> (<code>weight = 1.0</code>) overpowered
+          <code>0.25 * balance_loss</code>, keeping Mode 3 at <code>0.998</code> in <code>eval()</code>.</li>
+        <li><strong>Encoder Collapse Unchanged:</strong> Waking up predictor modes did not prevent cross-scene
+          representation collapse (<code>std = 0.00036–0.00045</code>, Ridge <code>R² ≈ 0</code>).</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/router_load_balancing_wakeup.jpg" alt="RouterCrossPlanePredictor with Exploration Noise and Load-Balancing Bias waking up dead modes" />
+      <p class="caption">
+        <strong>Figure 1 — Wake-Up Mechanism:</strong> <code>NoiseBestKRouter</code> adds usage-based
+        load-balancing bias and decaying Gaussian exploration noise during early steps to distribute gradients across
+        <code>Mode 1..4</code> predictors alongside Switch-style balance loss.
+      </p>
+    </div>
+
+    <h2>Measured Comparison (<code>256</code> Train / <code>64</code> Val, <code>100</code> Steps)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Variant</th>
+          <th>Active Modes (<code>HW</code>)</th>
+          <th>Norm. Entropy</th>
+          <th>Eval Router Probs <code>[p1, p2, p3, p4]</code></th>
+          <th>Batch <code>std</code></th>
+          <th>Val Ridge <code>R²</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Unbalanced + <code>top1_mse</code></td>
+          <td><code>1 / 4</code></td>
+          <td><code>0.010</code></td>
+          <td><code>[0.000, 0.000, 0.001, 0.998]</code></td>
+          <td><code>0.00045</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>Balanced + <code>top1_mse</code></td>
+          <td><code>1 / 4</code></td>
+          <td><code>0.014</code></td>
+          <td><code>[0.001, 0.001, 0.001, 0.998]</code></td>
+          <td><code>0.00038</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>Unbalanced + <code>soft_kl</code></td>
+          <td><code>2 / 4</code></td>
+          <td><code>0.583</code></td>
+          <td><code>[0.021, 0.005, 0.487, 0.487]</code></td>
+          <td><code>0.00036</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td><strong>Balanced + <code>soft_kl</code></strong></td>
+          <td><strong><code>3 / 4</code></strong></td>
+          <td><strong><code>0.812</code></strong></td>
+          <td><code>[0.297, 0.325, 0.372, 0.006]</code></td>
+          <td><code>0.00043</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

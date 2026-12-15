@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probing Tri-Plane Collapse on 3D Bouncing Balls — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./002-tpv-jepa.html">Prev: TPV-JEPA</a>
+        <a href="./004-vicreg-per-plane-batch-stats.html">Next: VICReg Analysis</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 003 · Synthetic 3D Collapse Benchmark</span>
+    <h1>Probing Tri-Plane Collapse on Synthetic 3D Bouncing Balls in a Box</h1>
+
+    <h2>Why</h2>
+    <p>
+      2D datasets cannot catch asymmetric 3D plane collapse. To verify whether <code>T^HW</code> learns
+      <code>(x, y)</code> while <code>T^DH</code> and <code>T^WD</code> preserve <code>(y, z)</code> and
+      <code>(x, z)</code>, we built a pure-PyTorch 3D ray-traced sphere dataset with exact ground-truth coordinates
+      and independent linear probes per plane.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      <code>BouncingBalls3DDataset</code> renders 3 calibrated pinhole views (top-oblique, side, front) of colored
+      spheres with depth-buffered occlusion. <code>PlaneCollapseEvaluator</code> trains <code>TriPlaneJepaModel</code>
+      and fits three frozen-feature probes (<code>HW → (x, y)</code>, <code>DH → (y, z)</code>, <code>WD → (x, z)</code>).
+      Running this diagnostic exposed <strong>total representation collapse</strong> (<code>batch_std</code> dropping
+      <strong>34x–262x</strong>) when minimizing Smooth L1 prediction loss alone.
+    </p>
+
+    <div class="figure-card">
+      <img src="../assets/bouncing_balls_3cams.png" alt="Three calibrated camera renders of 3D bouncing balls" />
+      <p class="caption">
+        <strong>What to notice:</strong> Three calibrated views (<code>96x304</code> composite) rendered by
+        <code>BouncingBalls3DDataset</code>. Height <code>z</code> is directly observable in the side and front
+        views, and depth occlusion appears cleanly in the rightmost camera.
+      </p>
+    </div>
+
+    <h2>Measured Results</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Configuration (<code>80</code> Steps)</th>
+          <th>JEPA Loss</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Val <code>R²</code> (<code>HW, DH, WD</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Untrained (<code>0</code> steps)</td>
+          <td><code>N/A</code></td>
+          <td><code>0.03932, 0.03934, 0.03937</code></td>
+          <td><code>-0.0348, -0.0121, -0.0113</code></td>
+        </tr>
+        <tr>
+          <td><code>EMA=True</code> (<code>m=0.96</code>), <code>Drop=0.00</code></td>
+          <td><code>0.5307 → 0.0003</code></td>
+          <td><code>0.00114, 0.00114, 0.00114</code></td>
+          <td><code>-0.0264, -0.0438, -0.0615</code></td>
+        </tr>
+        <tr>
+          <td><code>EMA=True</code> (<code>m=0.96</code>), <code>Drop=0.25</code></td>
+          <td><code>0.5307 → 0.0009</code></td>
+          <td><code>0.00044, 0.00044, 0.00044</code></td>
+          <td><code>-0.0263, -0.0437, -0.0614</code></td>
+        </tr>
+        <tr>
+          <td><code>EMA=False</code> (<code>m=0.0</code>), <code>Drop=0.00</code></td>
+          <td><code>0.5307 → 0.0020</code></td>
+          <td><code>0.00015, 0.00015, 0.00015</code></td>
+          <td><code>-0.0263, -0.0438, -0.0615</code></td>
+        </tr>
+        <tr>
+          <td><code>EMA=False</code> (<code>m=0.0</code>), <code>Drop=0.25</code></td>
+          <td><code>0.5307 → 0.0034</code></td>
+          <td><code>0.00018, 0.00018, 0.00018</code></td>
+          <td><code>-0.0263, -0.0438, -0.0615</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      See <a href="./004-vicreg-per-plane-batch-stats.html">Post 004</a> for the full root-cause analysis and
+      per-plane batch-wise VICReg experiment.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

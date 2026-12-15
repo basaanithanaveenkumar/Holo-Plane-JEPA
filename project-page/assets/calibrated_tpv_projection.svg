@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" role="img" aria-label="Camera-Calibrated 3D-to-2D TPV View Lifting Diagram">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+  <rect width="920" height="380" rx="14" fill="#0f172a" />
+
+  <!-- Title -->
+  <text x="460" y="34" text-anchor="middle" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="17" font-weight="700">
+    Calibrated 3D-to-2D TPV Lifting: Reference Pillars -> Pinhole (u, v) -> Biased Attention &amp; Bilinear Sampling
+  </text>
+
+  <!-- Left: 3D Pillar Box -->
+  <rect x="28" y="64" width="230" height="278" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="143" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    1. Orthogonal TPV Pillars
+  </text>
+  <rect x="52" y="108" width="182" height="58" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+  <text x="143" y="131" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="13" font-weight="700">HW Query (x, y)</text>
+  <text x="143" y="151" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">R=4 points along z ∈ [-0.65, 0.65]</text>
+
+  <rect x="52" y="178" width="182" height="58" rx="8" fill="#0f172a" stroke="#a78bfa" stroke-width="1.5" />
+  <text x="143" y="201" text-anchor="middle" fill="#a78bfa" font-family="monospace" font-size="13" font-weight="700">DH Query (y, z)</text>
+  <text x="143" y="221" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">R=4 points along x ∈ [-0.65, 0.65]</text>
+
+  <rect x="52" y="248" width="182" height="58" rx="8" fill="#0f172a" stroke="#f472b6" stroke-width="1.5" />
+  <text x="143" y="271" text-anchor="middle" fill="#f472b6" font-family="monospace" font-size="13" font-weight="700">WD Query (x, z)</text>
+  <text x="143" y="291" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">R=4 points along y ∈ [-0.65, 0.65]</text>
+
+  <text x="143" y="328" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">+ 2D Coord Embed (plane_pos_proj)</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="258" y1="203" x2="298" y2="203" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+  <!-- Middle: Camera Projection -->
+  <rect x="304" y="64" width="286" height="278" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="447" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    2. 3-Camera Pinhole Projection
+  </text>
+
+  <rect x="324" y="108" width="246" height="62" rx="8" fill="#0f172a" stroke="#475569" />
+  <text x="447" y="130" text-anchor="middle" fill="#f8fafc" font-family="monospace" font-size="12">rel = P_3d - origin_c</text>
+  <text x="447" y="152" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="12">u = f * (rel·right) / (rel·fwd)</text>
+
+  <rect x="324" y="182" width="246" height="66" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.5" />
+  <text x="447" y="204" text-anchor="middle" fill="#34d399" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Bilinear Feature Sampling</text>
+  <text x="447" y="224" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">F.grid_sample(cam_feats, uv)</text>
+  <text x="447" y="240" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="10">Mean over valid R pillars &amp; N_cam views</text>
+
+  <rect x="324" y="260" width="246" height="62" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5" />
+  <text x="447" y="282" text-anchor="middle" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Spatial Attention Bias (-scale * d²)</text>
+  <text x="447" y="303" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">min_r ||uv_query - uv_patch||²</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="590" y1="203" x2="630" y2="203" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-green)" />
+
+  <!-- Right: Unclamped Output -->
+  <rect x="636" y="64" width="256" height="278" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="764" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    3. Unclamped Tri-Plane Latents
+  </text>
+
+  <rect x="656" y="110" width="216" height="66" rx="8" fill="#0f172a" stroke="#38bdf8" />
+  <text x="764" y="132" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="12" font-weight="600">Biased Cross + Cross-Plane Attn</text>
+  <text x="764" y="152" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">Camera patches also tagged with (u, v)</text>
+  <text x="764" y="167" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">before cross-attention</text>
+
+  <rect x="656" y="188" width="216" height="58" rx="8" fill="#3f1d2b" stroke="#f43f5e" stroke-dasharray="4 3" />
+  <text x="764" y="211" text-anchor="middle" fill="#fda4af" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Removed Final LayerNorm</text>
+  <text x="764" y="230" text-anchor="middle" fill="#fecdd3" font-family="system-ui, sans-serif" font-size="11">out_norm removed -&gt; free batch std</text>
+
+  <rect x="656" y="258" width="216" height="66" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="1.5" />
+  <text x="764" y="280" text-anchor="middle" fill="#6ee7b7" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Ridge R² = 0.81 - 0.85 (All Planes)</text>
+  <text x="764" y="299" text-anchor="middle" fill="#d1fae5" font-family="system-ui, sans-serif" font-size="11">No collapse (std = 0.017 - 0.020)</text>
+  <text x="764" y="314" text-anchor="middle" fill="#a7f3d0" font-family="system-ui, sans-serif" font-size="10">vs. -0.02 to -0.05 before fix</text>
+</svg>

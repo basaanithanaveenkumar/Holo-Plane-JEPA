@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" role="img" aria-label="Random Equal-Step Layer Freezing Schedule for TPV-JEPA">
+  <defs>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arr-gr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+  </defs>
+  <rect width="920" height="390" rx="14" fill="#0f172a" />
+
+  <text x="460" y="34" text-anchor="middle" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="17" font-weight="700">
+    Random Equal-Step Layer Freezing (2 Active Layers / 10 Steps, EMA Off)
+  </text>
+
+  <!-- Left: Shuffled Queue Cycle -->
+  <rect x="26" y="64" width="276" height="292" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="164" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    1. Shuffled Permutation Queue
+  </text>
+  <rect x="44" y="108" width="240" height="62" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+  <text x="164" y="130" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="12" font-weight="700">Steps 0-9: [Block 3, Mode 1]</text>
+  <text x="164" y="150" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">All other layers frozen (grad=False)</text>
+
+  <rect x="44" y="182" width="240" height="62" rx="8" fill="#0f172a" stroke="#a78bfa" stroke-width="1.5" />
+  <text x="164" y="204" text-anchor="middle" fill="#a78bfa" font-family="monospace" font-size="12" font-weight="700">Steps 10-19: [Lifter 0, Block 1]</text>
+  <text x="164" y="224" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">Pop next 2 without replacement</text>
+
+  <rect x="44" y="256" width="240" height="82" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5" />
+  <text x="164" y="278" text-anchor="middle" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Equal Budget Across Cycles</text>
+  <text x="164" y="298" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">max - min &lt;= 1 window per pool</text>
+  <text x="164" y="318" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="10">Tested: per_component vs global</text>
+
+  <line x1="302" y1="210" x2="340" y2="210" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arr-b)" />
+
+  <!-- Middle: Target Sync Modes -->
+  <rect x="346" y="64" width="268" height="292" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="480" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    2. Target Sync (use_ema = false)
+  </text>
+
+  <rect x="364" y="110" width="232" height="84" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="1.5" />
+  <text x="480" y="132" text-anchor="middle" fill="#6ee7b7" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Matched Sync (Best)</text>
+  <text x="480" y="152" text-anchor="middle" fill="#ecfdf5" font-family="monospace" font-size="11">Copy ONLY active 2 target layers</text>
+  <text x="480" y="172" text-anchor="middle" fill="#d1fae5" font-family="system-ui, sans-serif" font-size="10">Other L-2 target layers stay anchored</text>
+
+  <rect x="364" y="208" width="232" height="72" rx="8" fill="#0f172a" stroke="#f43f5e" stroke-dasharray="4 3" />
+  <text x="480" y="230" text-anchor="middle" fill="#fda4af" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Independent Target Rotation</text>
+  <text x="480" y="250" text-anchor="middle" fill="#fecdd3" font-family="monospace" font-size="11">Separate target draw -&gt; router lag</text>
+  <text x="480" y="266" text-anchor="middle" fill="#fecdd3" font-family="system-ui, sans-serif" font-size="10">Target top1 dips to 1/4-2/4 on DH/WD</text>
+
+  <rect x="364" y="294" width="232" height="46" rx="8" fill="#0f172a" stroke="#475569" />
+  <text x="480" y="322" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">Zero EMA needed (m = 0.0)</text>
+
+  <line x1="614" y1="210" x2="652" y2="210" stroke="#34d399" stroke-width="2.5" marker-end="url(#arr-gr)" />
+
+  <!-- Right: 600-Step Result -->
+  <rect x="658" y="64" width="236" height="292" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5" />
+  <text x="776" y="90" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="14" font-weight="600">
+    3. 600-Step Matched Outcome
+  </text>
+
+  <rect x="676" y="110" width="200" height="74" rx="8" fill="#064e3b" stroke="#34d399" stroke-width="1.5" />
+  <text x="776" y="132" text-anchor="middle" fill="#6ee7b7" font-family="system-ui, sans-serif" font-size="12" font-weight="700">4/4 Active Modes (Global)</text>
+  <text x="776" y="152" text-anchor="middle" fill="#ecfdf5" font-family="monospace" font-size="11">Online: 4/4, 4/4, 4/4</text>
+  <text x="776" y="170" text-anchor="middle" fill="#ecfdf5" font-family="monospace" font-size="11">Target: 4/4, 4/4, 4/4</text>
+
+  <rect x="676" y="198" width="200" height="70" rx="8" fill="#0f172a" stroke="#38bdf8" />
+  <text x="776" y="220" text-anchor="middle" fill="#38bdf8" font-family="system-ui, sans-serif" font-size="12" font-weight="700">No Variance Shrinkage</text>
+  <text x="776" y="240" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">std = 0.0405 - 0.0572</text>
+  <text x="776" y="256" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">vs. 0.013-0.014 baseline</text>
+
+  <rect x="676" y="280" width="200" height="60" rx="8" fill="#0f172a" stroke="#fbbf24" />
+  <text x="776" y="302" text-anchor="middle" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="12" font-weight="700">2x+ Probe &amp; Signed W=-1</text>
+  <text x="776" y="322" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">Probe: 0.649 | W=-1: 31-54</text>
+</svg>

@@ -1,0 +1,30 @@
+_base_: ./tpv_jepa_tiny.yaml
+
+model:
+  use_ema: true
+  ema_momentum: 0.99
+  similarity_align_mode: soft_kl
+  similarity_temp: 0.1
+  align_weight: 0.1
+  balance_loss_weight: 1.0
+  matcher_mode: signed
+  sigreg_weight: 1.0
+  mode_diversity_weight: 1.0
+  infomax_loss_weight: 2.0
+  embed_noise_enabled: false
+  embed_noise_min_std: 0.0
+  target_router_enabled: true
+  predictor:
+    type: RouterCrossPlanePredictor
+    num_modes: 4
+    top_k: 4
+    max_tokens_per_plane: 24
+    context_dim: 96
+    predictor_dim: 48
+    depth: 1
+    num_heads: 4
+    mlp_ratio: 4.0
+    dropout: 0.0
+    balance_bias_strength: 2.0
+    exploration_noise_scale: 0.5
+    exploration_steps: 40

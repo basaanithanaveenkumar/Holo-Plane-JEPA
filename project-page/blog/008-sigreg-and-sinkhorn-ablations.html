@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Candidate-Mode Routing (No Sum), Per-Plane SIGReg &amp; Sinkhorn-Knopp Ablations — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./007-router-load-balancing-wakeup.html">Prev: Load-Balancing</a>
+        <a href="./009-differentiable-signed-matcher.html">Next: Signed Matcher</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 008 · Unblended Candidates, SIGReg &amp; Sinkhorn-Knopp</span>
+    <h1>Candidate-Mode Routing (No Weighted Sum): Per-Plane SIGReg vs. Sinkhorn-Knopp Ablations</h1>
+
+    <h2>Why</h2>
+    <p>
+      Blending <code>4</code> mode predictions via a weighted sum averages away distinct futures and hides mode
+      diversity. Here we removed weighted mode blending altogether—keeping raw candidate embeddings
+      <code>(B, 4, N_tgt, D)</code> on both the online and target <code>RouterCrossPlanePredictor</code>s—and
+      ran controlled individual ablations comparing <strong>per-plane SIGReg</strong> (<code>N(0, I)</code> via 1D
+      random projections, keeping <code>smooth_l1_loss</code>), <strong>Sinkhorn-Knopp</strong> (soft bipartite
+      equipartition across prototypes with cross-entropy), and their combination.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We implemented <code>SigRegLoss</code> (Epps-Pulley 1D characteristic-function test along batch dimension
+      <code>B</code>) and <code>SinkhornKnoppLoss</code> (SwAV-style prototype equipartition), kept raw unblended
+      <code>mode_preds</code> on both online and target predictors, and ran a 5-way ablation on
+      <code>BouncingBalls3DDataset</code> (<code>256</code> train / <code>64</code> val scenes, <code>100</code> steps).
+    </p>
+    <div class="callout">
+      <strong>Outcome &amp; Codebase Status:</strong>
+      <ul>
+        <li><strong>Kept:</strong> Removing weighted blending + pairwise candidate matching kept
+          <strong><code>4/4</code> modes active</strong> (<code>entropy = 0.999–1.000</code>) on both online and
+          target <code>RouterCrossPlanePredictor</code>s.</li>
+        <li><strong>Removed:</strong> Neither <code>SigRegLoss</code> nor <code>SinkhornKnoppLoss</code> prevented
+          batch-level collapse here (<code>std = 0.00024–0.00031</code>, Ridge <code>R² ≈ 0</code>), so both
+          <code>SigRegLoss</code> and <code>SinkhornKnoppLoss</code> were removed from <code>src/</code> after this
+          ablation.</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/sigreg_sinkhorn_architecture.jpg" alt="Two-Sided Candidate-Mode RouterCrossPlanePredictor with Per-Plane SIGReg and Sinkhorn-Knopp" />
+      <p class="caption">
+        <strong>Figure 1 — Candidate-Mode Architecture:</strong> Both online and target
+        <code>RouterCrossPlanePredictor</code>s emit raw <code>(B, 4, N_tgt, D)</code> candidate tensors without
+        weighted blending, tested with per-plane <code>SigRegLoss</code> and/or <code>SinkhornKnoppLoss</code>.
+      </p>
+    </div>
+
+    <h2>Measured Individual Ablations (<code>256</code> Train / <code>64</code> Val, <code>100</code> Steps)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Ablation</th>
+          <th>Total Loss</th>
+          <th><code>loss_sigreg</code></th>
+          <th>Active Modes / Entropy</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Val Ridge <code>R²</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Baseline (No SIGReg, Smooth L1)</td>
+          <td><code>0.2544</code></td>
+          <td><code>0.0000</code></td>
+          <td><code>4/4</code> (<code>1.000</code>)</td>
+          <td><code>0.00028, 0.00028, 0.00028</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>2. SIGReg only (<code>λ = 0.1</code>, Smooth L1)</td>
+          <td><code>0.3092</code></td>
+          <td><code>0.4963</code></td>
+          <td><code>4/4</code> (<code>1.000</code>)</td>
+          <td><code>0.00029, 0.00029, 0.00029</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>3. Sinkhorn only (No SIGReg)</td>
+          <td><code>2.3254</code></td>
+          <td><code>0.0000</code></td>
+          <td><code>4/4</code> (<code>1.000</code>)</td>
+          <td><code>0.00031, 0.00031, 0.00031</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>4. SIGReg (<code>0.1</code>) + Sinkhorn Combo</td>
+          <td><code>2.3889</code></td>
+          <td><code>0.4873</code></td>
+          <td><code>4/4</code> (<code>0.999</code>)</td>
+          <td><code>0.00030, 0.00030, 0.00030</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>5. SIGReg strong (<code>λ = 1.0</code>, Smooth L1)</td>
+          <td><code>0.7095</code></td>
+          <td><code>0.4496</code></td>
+          <td><code>4/4</code> (<code>1.000</code>)</td>
+          <td><code>0.00024, 0.00024, 0.00024</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Additional sweep of <code>SIGReg</code> weight <code>2.0</code>, <code>5.0</code>, and <code>10.0</code>
+      yielded <code>loss_sigreg = 0.4550, 0.4359, 0.4380</code> with <code>std = 0.00020, 0.00018, 0.00018</code>.
+    </p>
+
+    <h2>Honest Root-Cause Analysis: Why Both Still Collapsed Here</h2>
+    <ol>
+      <li><strong>Why <code>SigRegLoss</code> got stuck at <code>std = 0.0002</code>:</strong>
+        At initialization after <code>TpvViewLifter</code>'s <code>LayerNorm</code>, token batch <code>std</code> is
+        small (<code>0.039</code>). Smooth L1 prediction loss drives projections toward <code>0</code> within the first
+        few AdamW steps, and around <code>p = 0</code>, the characteristic-function gradient
+        <code>d/dp cos(p * t) = -t * sin(p * t) = 0</code> vanishes—trapping the cluster near zero. (Earlier,
+        explicit variance-hinge regularization <code>VicRegLoss</code> avoided that zero-gradient trap and held
+        <code>std = 0.517–0.591</code>.)
+      </li>
+      <li><strong>Why <code>SinkhornKnoppLoss</code> didn't stop cross-scene collapse:</strong>
+        Flattening <code>(B * M * N_tgt, D)</code> lets Sinkhorn-Knopp equipartition the <code>M * N_tgt</code>
+        (<code>4 * 12 = 48</code>) mode-and-position slots across the <code>32</code> prototypes even when all
+        <code>B</code> scenes produce identical <code>TpvViewLifter</code> embeddings (<code>std_B = 0.00031</code>).
+      </li>
+    </ol>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

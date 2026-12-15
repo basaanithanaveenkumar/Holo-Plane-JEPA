@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" font-family="system-ui, -apple-system, sans-serif">
+  <rect width="880" height="330" rx="12" fill="#0b1120"/>
+  <text x="440" y="30" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="700">Why Batch-Dimension Statistics (dim=0) Beat Spatial-Only Variance</text>
+
+  <!-- Left panel: Spatial-only cheat -->
+  <rect x="24" y="52" width="400" height="250" rx="10" fill="#1e1b2e" stroke="#f43f5e" stroke-width="1.5"/>
+  <text x="224" y="76" text-anchor="middle" fill="#fda4af" font-size="13" font-weight="700">WRONG: Variance Across Spatial Tokens (dim=1)</text>
+  <text x="224" y="96" text-anchor="middle" fill="#cbd5e1" font-size="11">Model cheats by outputting the SAME pattern for every scene</text>
+
+  <!-- 3 scenes identical checkerboard -->
+  <text x="64" y="128" fill="#94a3b8" font-size="11">Scene 1 (Ball Left)</text>
+  <rect x="180" y="112" width="28" height="22" fill="#38bdf8"/><rect x="212" y="112" width="28" height="22" fill="#1e293b"/>
+  <rect x="244" y="112" width="28" height="22" fill="#a78bfa"/><rect x="276" y="112" width="28" height="22" fill="#0f172a"/>
+
+  <text x="64" y="164" fill="#94a3b8" font-size="11">Scene 2 (Ball Right)</text>
+  <rect x="180" y="148" width="28" height="22" fill="#38bdf8"/><rect x="212" y="148" width="28" height="22" fill="#1e293b"/>
+  <rect x="244" y="148" width="28" height="22" fill="#a78bfa"/><rect x="276" y="148" width="28" height="22" fill="#0f172a"/>
+
+  <text x="64" y="200" fill="#94a3b8" font-size="11">Scene 3 (Ball Top)</text>
+  <rect x="180" y="184" width="28" height="22" fill="#38bdf8"/><rect x="212" y="184" width="28" height="22" fill="#1e293b"/>
+  <rect x="244" y="184" width="28" height="22" fill="#a78bfa"/><rect x="276" y="184" width="28" height="22" fill="#0f172a"/>
+
+  <text x="224" y="236" text-anchor="middle" fill="#fda4af" font-size="11">Spatial std &gt; 1.0 (looks healthy!), BUT Batch std = 0.000!</text>
+  <text x="224" y="256" text-anchor="middle" fill="#94a3b8" font-size="11">Scene-specific (x, y, z) coordinates are wiped out.</text>
+  <text x="224" y="280" text-anchor="middle" fill="#f43f5e" font-size="11" font-weight="700">Result: JEPA Loss = 0.000, Probe R² = 0.00</text>
+
+  <!-- Right panel: Correct batch-wise -->
+  <rect x="456" y="52" width="400" height="250" rx="10" fill="#0f292e" stroke="#34d399" stroke-width="1.5"/>
+  <text x="656" y="76" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">RIGHT: Variance Across Batch Dimension (dim=0)</text>
+  <text x="656" y="96" text-anchor="middle" fill="#cbd5e1" font-size="11">Each spatial token (and each plane) MUST vary across scenes</text>
+
+  <text x="492" y="128" fill="#94a3b8" font-size="11">Scene 1 (Ball Left)</text>
+  <rect x="612" y="112" width="28" height="22" fill="#38bdf8"/><rect x="644" y="112" width="28" height="22" fill="#1e293b"/>
+  <rect x="676" y="112" width="28" height="22" fill="#1e293b"/><rect x="708" y="112" width="28" height="22" fill="#1e293b"/>
+
+  <text x="492" y="164" fill="#94a3b8" font-size="11">Scene 2 (Ball Right)</text>
+  <rect x="612" y="148" width="28" height="22" fill="#1e293b"/><rect x="644" y="148" width="28" height="22" fill="#1e293b"/>
+  <rect x="676" y="148" width="28" height="22" fill="#1e293b"/><rect x="708" y="148" width="28" height="22" fill="#f472b6"/>
+
+  <text x="492" y="200" fill="#94a3b8" font-size="11">Scene 3 (Ball Mid)</text>
+  <rect x="612" y="184" width="28" height="22" fill="#1e293b"/><rect x="644" y="184" width="28" height="22" fill="#a78bfa"/>
+  <rect x="676" y="184" width="28" height="22" fill="#34d399"/><rect x="708" y="184" width="28" height="22" fill="#1e293b"/>
+
+  <text x="656" y="236" text-anchor="middle" fill="#6ee7b7" font-size="11">Per-token Batch std ≥ γ AND off-diag Cov → 0 per plane</text>
+  <text x="656" y="256" text-anchor="middle" fill="#94a3b8" font-size="11">Applied separately to Tᴴᵂ, Tᴰᴴ, and Tᵂᴰ</text>
+  <text x="656" y="280" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Constant scene-agnostic collapse is mathematically blocked</text>
+</svg>

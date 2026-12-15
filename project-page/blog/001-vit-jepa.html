@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Config System, ViT &amp; Minimal JEPA from Scratch — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./002-tpv-jepa.html">Next: TPV-JEPA</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 001 · Foundations</span>
+    <h1>Building a Config System, Vision Transformer, and Minimal JEPA from Scratch</h1>
+
+    <h2>Why</h2>
+    <p>
+      Before introducing 3D geometry, we need an explicit, dependency-light configuration loader, swappable component
+      registries, and a from-scratch Vision Transformer (ViT) where every tensor shape is documented line by line.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We implemented <code>ConfigLoader</code> (recursive <code>_base_</code> YAML inheritance),
+      <code>Registry</code>/<code>build_from_cfg</code>, one-class-per-file ViT blocks (<code>PatchEmbed</code>,
+      <code>MultiHeadSelfAttention</code>, <code>FeedForward</code>, <code>TransformerBlock</code>,
+      <code>VisionTransformer</code>), and <code>JepaModel</code> (<code>1,061,152</code> parameters).
+      On a 20-step CPU synthetic smoke run, Smooth L1 latent loss moved from <code>0.5216</code> to
+      <code>0.3835</code> in <code>0.257s</code>.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

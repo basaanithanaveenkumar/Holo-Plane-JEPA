@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RouterCrossPlanePredictor &amp; Testing Learned Noise vs. SIGReg — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./004-vicreg-per-plane-batch-stats.html">Prev: VICReg Analysis</a>
+        <a href="./006-variable-plane-dropout.html">Next: 1-2 Plane Dropout</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 005 · Multi-Mode Router Predictor &amp; Noise Ablation</span>
+    <h1>RouterCrossPlanePredictor: Predicting N Modes with Similarity Alignment &amp; Testing Learned Gaussian Noise vs. SIGReg</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Physical AI scenes, predicting a single deterministic future or masked latent averages away uncertainty when
+      multiple plausible outcomes exist. We want each plane predictor to output <code>n</code> distinct candidate modes
+      scored by a router whose highest probability matches the actual similarity percentage of the winning mode against
+      the target embedding. At the same time, we wanted to test a direct hypothesis: <strong>can learned Gaussian noise
+      (like in <code>NoiseBestKRouter</code>) replace SIGReg/VICReg to stop JEPA representation collapse?</strong>
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We built <code>NoiseBestKRouter</code>, <code>LearnedGaussianNoise</code>, and
+      <code>RouterCrossPlanePredictor</code> (<code>n = 4</code> predictors per plane, <code>k = 4</code> dense mode
+      routing), wired two similarity-alignment losses (<code>soft_kl</code> and <code>top1_mse</code>) into
+      <code>TriPlaneJepaModel</code>, and evaluated 6 noise/alignment combinations on <code>BouncingBalls3DDataset</code>.
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Result:</strong>
+      <ul>
+        <li><strong>Router-to-Target Alignment Worked:</strong> In <code>top1_mse</code> mode, the router's top mode
+          probability converged to <code>0.995–0.998</code> matching the target cosine similarity score
+          <code>1.000</code> (<code>loss = 0.0024–0.0041</code>).</li>
+        <li><strong>Learned Gaussian Noise Did NOT Prevent Collapse:</strong> Replacing SIGReg/VICReg with learned
+          Gaussian noise—both in <code>NoiseBestKRouter</code> logits alone and combined with
+          <code>LearnedGaussianNoise</code> on online embeddings (even with <code>min_std = 0.1</code>)—still
+          collapsed batch standard deviation to <code>0.00031–0.00049</code> and left Ridge <code>R² ≈ 0</code>
+          (<code>-0.0166</code> to <code>-0.0548</code>).</li>
+      </ul>
+    </div>
+
+    <h2>1. How <code>RouterCrossPlanePredictor</code> Works (From Scratch)</h2>
+    <p>
+      Suppose a robot sees part of a room and tries to guess what lies behind an occlusion on plane <code>DH</code>.
+      Instead of forcing one predictor to produce a single blurred guess, <code>RouterCrossPlanePredictor</code> runs
+      <strong><code>n = 4</code> parallel mode predictors</strong> on the cross-plane context, while
+      <code>NoiseBestKRouter</code> assigns a probability <code>(p_1, p_2, p_3, p_4)</code> to each mode.
+    </p>
+
+    <div class="figure-card">
+      <img src="../assets/router_cross_plane_predictor.jpg" alt="RouterCrossPlanePredictor architecture with N=4 mode predictors and target similarity alignment" />
+      <p class="caption">
+        <strong>What to notice:</strong> Cross-plane context feeds both the <code>NoiseBestKRouter</code> (top) and
+        <code>N = 4</code> independent mode predictors (bottom). Each mode's prediction <code>y_hat_i</code> is
+        combined by router weights <code>p_i</code> and compared against the target latent <code>y</code> via cosine
+        similarity so the best-matching mode gets the highest router probability.
+      </p>
+    </div>
+
+    <h3>Two Ways We Aligned Router Probabilities to Target Similarity</h3>
+    <ol>
+      <li><strong><code>soft_kl</code> (Distribution Alignment):</strong> Compute cosine similarities
+        <code>s_i = cos_sim(y_hat_i, y)</code> across all <code>4</code> modes, normalize via
+        <code>q = softmax(s / tau)</code> (<code>tau = 0.1</code>), and train router probabilities <code>p</code> with
+        KL divergence <code>KL(p || q)</code>.</li>
+      <li><strong><code>top1_mse</code> (Top-1 Percentage Matching):</strong> Pick the winning mode
+        <code>i* = argmax(s)</code>, map its cosine similarity to <code>[0, 1]</code> via
+        <code>s_pct = (s_{i*} + 1) / 2</code>, and minimize
+        <code>CrossEntropy(p, i*) + MSE(max(p), s_pct)</code>.</li>
+    </ol>
+
+    <h2>2. Measured 6-Way Ablation on <code>BouncingBalls3DDataset</code></h2>
+    <p>
+      All runs trained <code>TriPlaneJepaModel</code> with <code>RouterCrossPlanePredictor</code> (<code>n = 4</code>)
+      for <code>100</code> steps on <code>256</code> train scenes and evaluated centered Ridge <code>R²</code>
+      (<code>λ = 10</code>) on <code>64</code> unseen validation scenes (no VICReg/SIGReg):
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Configuration</th>
+          <th>Total Loss</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Val Ridge <code>R²</code></th>
+          <th><code>prob_max</code> vs. <code>sim_max</code></th>
+          <th>Embed Noise <code>std</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Router noise only + <code>soft_kl</code> (<code>EMA=F</code>)</td>
+          <td><code>0.0051</code></td>
+          <td><code>0.00035, 0.00035, 0.00035</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.491</code> vs. <code>1.000</code></td>
+          <td><code>0.7596</code> (off)</td>
+        </tr>
+        <tr>
+          <td>Router noise only + <code>top1_mse</code> (<code>EMA=F</code>)</td>
+          <td><code>0.0041</code></td>
+          <td><code>0.00031, 0.00031, 0.00031</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.995</code> vs. <code>1.000</code></td>
+          <td><code>0.7491</code> (off)</td>
+        </tr>
+        <tr>
+          <td>Router + Embed noise (<code>min=0.0</code>) + <code>soft_kl</code></td>
+          <td><code>0.0172</code></td>
+          <td><code>0.00037, 0.00037, 0.00037</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.490</code> vs. <code>0.999</code></td>
+          <td><code>0.4459</code></td>
+        </tr>
+        <tr>
+          <td>Router + Embed noise (<code>min=0.0</code>) + <code>top1_mse</code></td>
+          <td><code>0.0024</code></td>
+          <td><code>0.00049, 0.00049, 0.00049</code></td>
+          <td><code>-0.0166, -0.0475, -0.0547</code></td>
+          <td><code>0.998</code> vs. <code>1.000</code></td>
+          <td><code>0.7080</code></td>
+        </tr>
+        <tr>
+          <td>Router + Embed noise (<code>min=0.1</code>) + <code>soft_kl</code></td>
+          <td><code>0.0175</code></td>
+          <td><code>0.00037, 0.00037, 0.00037</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.492</code> vs. <code>0.999</code></td>
+          <td><code>0.5194</code></td>
+        </tr>
+        <tr>
+          <td>Router + Embed noise (<code>min=0.1</code>) + <code>soft_kl</code> (<code>EMA=T</code>)</td>
+          <td><code>0.0105</code></td>
+          <td><code>0.00039, 0.00039, 0.00039</code></td>
+          <td><code>-0.0167, -0.0475, -0.0547</code></td>
+          <td><code>0.515</code> vs. <code>1.000</code></td>
+          <td><code>0.4258</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Why Learned Gaussian Noise Cannot Replace SIGReg / VICReg</h2>
+    <p>
+      Why did even <code>n_std = 0.52</code> of Gaussian noise on online embeddings fail to prevent collapse?
+    </p>
+    <ul>
+      <li><strong>Router noise only perturbs gating logits:</strong> <code>NoiseBestKRouter</code> noise encourages
+        exploring different predictors, which does not constrain the encoder's latent variance across scenes.</li>
+      <li><strong>Additive zero-mean noise around a constant collapses cleanly:</strong> If the encoder maps every scene
+        to a constant vector <code>c</code>, adding zero-mean noise gives <code>z_noisy = c + sigma * eps</code>, while
+        the unperturbed target branch emits <code>LayerNorm(c)</code>. The predictor simply learns to average out
+        <code>sigma * eps</code> and predict the constant <code>LayerNorm(c)</code>—achieving near-zero loss
+        (<code>0.0024–0.0175</code>) while encoding zero scene information!</li>
+      <li><strong>Comparison:</strong> In <code>soft_kl</code>, when all 4 predictors collapse to the same constant
+        target, their cosine similarities tie at <code>1.0</code>, so <code>softmax(1.0 / 0.1)</code> targets uniform
+        <code>0.25</code> (why <code>prob_max</code> hovered around <code>0.49</code>); in <code>top1_mse</code>,
+        the router locks onto the winning mode with <code>0.995–0.998</code> matching <code>1.000</code>.</li>
+    </ul>
+
+    <h2>4. Testing Two-Sided Noisy Routers (Online + Target <code>RouterCrossPlanePredictor</code>)</h2>
+    <p>
+      We also tested adding a frozen/EMA-synced <code>RouterCrossPlanePredictor</code> (with stochastic
+      <code>NoiseBestKRouter</code> active in <code>train()</code>) on the <strong>target branch</strong> as well
+      (<code>target_router_enabled = true</code>), both with and without two-sided <code>LearnedGaussianNoise</code>:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Two-Sided Variant (<code>100</code> Steps)</th>
+          <th>Total Loss</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Val Ridge <code>R²</code></th>
+          <th><code>prob_max</code> vs. <code>sim_max</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>2-Sided Router + <code>soft_kl</code> (<code>EMA=F</code>)</td>
+          <td><code>0.0046</code></td>
+          <td><code>0.00027, 0.00027, 0.00027</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.449</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td>2-Sided Router + <code>top1_mse</code> (<code>EMA=F</code>)</td>
+          <td><code>0.0006</code></td>
+          <td><code>0.00041, 0.00041, 0.00041</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.999</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td>2-Sided Router + <code>soft_kl</code> (<code>EMA=T</code>)</td>
+          <td><code>0.0086</code></td>
+          <td><code>0.00034, 0.00034, 0.00034</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.449</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td>2-Sided Router + EmbedNoise (<code>0.1</code>) + <code>soft_kl</code></td>
+          <td><code>0.0095</code></td>
+          <td><code>0.00028, 0.00028, 0.00028</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.514</code> vs. <code>1.000</code></td>
+        </tr>
+        <tr>
+          <td>2-Sided Router + EmbedNoise (<code>0.1</code>) + <code>top1_mse</code></td>
+          <td><code>0.0074</code></td>
+          <td><code>0.00031, 0.00031, 0.00031</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+          <td><code>0.993</code> vs. <code>1.000</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      <strong>Why two-sided router noise still collapsed:</strong> Once the encoder/lifter collapses every scene
+      to a constant <code>c</code>, all <code>4</code> target-side mode predictors learn to output the same constant
+      <code>c'</code>. Since router probabilities always sum to <code>1</code> (<code>p_1 + p_2 + p_3 + p_4 = 1</code>),
+      no amount of logit noise in <code>NoiseBestKRouter</code> changes the weighted average <code>sum(p_i * c') = c'</code>.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

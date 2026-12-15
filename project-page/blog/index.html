@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Engineering Blog — Holo-Plane-JEPA (TPV-JEPA)</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="hero">
+      <span class="pill">Physical AI Engineering Blog</span>
+      <h1>Research Notes &amp; Build Log</h1>
+      <p class="subtitle">
+        Every milestone built from first principles — with plain-English explanations, diagrams, real measured CPU
+        checks, and honest failure analysis.
+      </p>
+    </header>
+
+    <section>
+      <div class="grid-2">
+        <div class="card">
+          <h3><a href="./012-layer-freeze-schedule.html">012 — Random Equal-Step Layer Freezing Without EMA</a></h3>
+          <p>
+            Training <code>2</code> random layers per <code>10</code>-step window with <code>use_ema = false</code>
+            halts variance shrinkage (<code>std = 0.041–0.057</code>), doubles <code>PlaneProbe R²</code> to
+            <code>0.649</code>, and hits <code>4/4</code> modes on all 3 planes.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./011-fixing-modal-collapse.html">011 — Stopping Modal Collapse: ModeDiversityLoss &amp; Clean InfoMax</a></h3>
+          <p>
+            Attention-contrast scene pooling, noise-free Clean InfoMax, and pairwise orthogonal
+            <code>ModeDiversityLoss</code> lifting active top-1 modes to <code>3/4–4/4</code> and cutting
+            <code>cand_cos</code> to <code>0.015–0.020</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./010-calibrated-tpv-lifter.html">010 — Calibrated 3D-to-2D TPV Lifting &amp; Collapse Recovery</a></h3>
+          <p>
+            3D reference pillar projection onto calibrated cameras, bilinear <code>F.grid_sample</code>, spatial
+            <code>attn_bias</code>, removing <code>out_norm</code>, and <code>EMA=0.99</code> lifting Ridge
+            <code>R²</code> to <code>0.81–0.85</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./009-differentiable-signed-matcher.html">009 — Differentiable Signed Matcher ({-1, 0, +1}) &amp; SIGReg</a></h3>
+          <p>
+            Ternary Gumbel-Softmax STE matrix <code>W</code> unifying 1-to-1, addition, and subtraction matching
+            paired with per-plane <code>SigRegLoss</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./008-sigreg-and-sinkhorn-ablations.html">008 — Candidate Modes (No Sum), SIGReg &amp; Sinkhorn Ablations</a></h3>
+          <p>
+            Two-sided candidate-mode predictors without weighted sum, comparing per-plane <code>SigRegLoss</code>,
+            <code>SinkhornKnoppLoss</code>, and their combination.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./007-router-load-balancing-wakeup.html">007 — Waking Up Dead Mode Predictors</a></h3>
+          <p>
+            Exploration noise, usage-based load-balancing bias, and Switch balance loss lifting active modes
+            from <code>2/4</code> to <code>3/4</code> (<code>entropy 0.583 → 0.812</code>).
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./006-variable-plane-dropout.html">006 — Variable 1-to-2 Plane Dropout &amp; 1/2/3-Plane Predictors</a></h3>
+          <p>
+            Physically excluding 1 or 2 dropped planes during training so predictors handle 1, 2, or 3 planes
+            dynamically while predicting all 3 target embeddings.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./005-router-cross-plane-predictor.html">005 — RouterCrossPlanePredictor &amp; Learned Noise vs. SIGReg</a></h3>
+          <p>
+            Multi-mode prediction with <code>n = 4</code> predictors per plane, target similarity alignment
+            (<code>soft_kl</code> / <code>top1_mse</code>), and why learned Gaussian noise alone does not stop collapse.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./004-vicreg-per-plane-batch-stats.html">004 — Why Per-Plane Batch Variance Regularization Is Needed</a></h3>
+          <p>
+            Explains why unregularized JEPA collapses to constant vectors, why each plane (<code>HW, DH, WD</code>)
+            needs independent regularization, why statistics must run across batch dimension <code>B</code>, and what
+            our VICReg experiment revealed.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./003-bouncing-balls-collapse.html">003 — Probing Collapse on 3D Bouncing Balls</a></h3>
+          <p>
+            Pure-PyTorch 3D ray-traced sphere benchmark exposing 34x–262x feature variance collapse across all three
+            planes without anti-collapse regularization.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./002-tpv-jepa.html">002 — TPV Lifting, Plane Dropout &amp; 3 Predictors</a></h3>
+          <p>
+            Extending the world model to Physical AI tri-planes (<code>HW, DH, WD</code>) with
+            <code>PlaneDropout</code>, cross-plane masking, and configurable EMA.
+          </p>
+        </div>
+        <div class="card">
+          <h3><a href="./001-vit-jepa.html">001 — Config System, ViT &amp; Minimal JEPA</a></h3>
+          <p>
+            Recursive <code>_base_</code> YAML config loading, component registries, and a from-scratch 2D Vision
+            Transformer JEPA baseline.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI World Model
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+model:
+  backbone:
+    type: VisionTransformer
+    img_size: 64
+    patch_size: 8
+    in_channels: 3
+    embed_dim: 96
+    depth: 4
+    num_heads: 4
+    mlp_ratio: 4.0
+    dropout: 0.0

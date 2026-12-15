@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Differentiable Signed Matcher ({-1, 0, +1}) &amp; Per-Plane SIGReg — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./008-sigreg-and-sinkhorn-ablations.html">Prev: SIGReg &amp; Sinkhorn</a>
+        <a href="./010-calibrated-tpv-lifter.html">Next: Calibrated TPV Lifter</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 009 · Compositional Signed Matching &amp; SIGReg</span>
+    <h1>Differentiable Signed Combination Matching ({-1, 0, +1}) + Per-Plane SIGReg</h1>
+
+    <h2>Why</h2>
+    <p>
+      When <code>K = 4</code> online candidate embeddings and <code>M = 4</code> target candidate embeddings each
+      carry router probabilities, a target mode might correspond to <strong>one candidate alone</strong> (1-to-1:
+      <code>p_i ≈ q_j</code>), the <strong>sum of two candidates</strong> (addition: <code>0.32 + 0.38 ≈ 0.72 → e_1 + e_2</code>),
+      or the <strong>difference of two candidates</strong> (subtraction: <code>0.70 - 0.40 ≈ 0.30 → e_1 - e_2</code>).
+      To support all three operations end-to-end without discrete non-differentiable search, we implemented a ternary
+      <code>DifferentiableSignedMatcher</code> using Straight-Through Gumbel-Softmax over <code>{-1, 0, +1}</code>,
+      paired with per-plane <code>SigRegLoss</code>.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      <code>DifferentiableSignedMatcher</code> scores every <code>(target j, online i)</code> pair, relaxes
+      <code>W ∈ {-1, 0, +1}^{M × K}</code> via Gumbel-Softmax STE, computes
+      <code>SmoothL1(W E_pred, E_targ) + ||W p - q||_1</code>, and runs alongside per-plane <code>SigRegLoss</code>
+      on <code>T^HW</code>, <code>T^DH</code>, and <code>T^WD</code>.
+    </p>
+    <div class="callout">
+      <strong>Measured Result:</strong>
+      <ul>
+        <li><strong>Signed Compositional Matching Worked:</strong> In <code>100</code>-step training on
+          <code>BouncingBalls3DDataset</code>, <code>W</code> actively used all three states
+          (<code>{'-1': 4, '0': 148, '+1': 104}</code> across <code>256</code> batch-pair slots), with smooth
+          <code>loss_emb = 0.129–0.146</code> and <code>loss_prob = 0.220–0.242</code>.</li>
+        <li><strong>Collapse Check:</strong> At <code>lr = 1e-3</code>, <code>std</code> still dropped to
+          <code>0.00031–0.00032</code>; lowering <code>lr = 2e-4</code> slowed contraction to
+          <code>std = 0.00538</code> (<code>17x</code> higher, yet still shrinking from <code>0.0393</code> at init
+          with Ridge <code>R² ≈ 0</code>).</li>
+      </ul>
+    </div>
+
+    <div class="figure-card">
+      <img src="../assets/signed_matcher_sigreg.jpg" alt="DifferentiableSignedMatcher with {-1, 0, +1} Gumbel-Softmax STE and Per-Plane SIGReg" />
+      <p class="caption">
+        <strong>Figure 1 — Differentiable Signed Matcher + Per-Plane SIGReg:</strong> Pairwise MLP scores
+        <code>(E_targ, E_pred, q, p)</code> into ternary Gumbel-Softmax STE matrix <code>W ∈ {-1, 0, +1}</code>
+        for addition, subtraction, and 1-to-1 matching while per-plane <code>SigRegLoss</code> regularizes
+        <code>HW</code>, <code>DH</code>, and <code>WD</code>.
+      </p>
+    </div>
+
+    <h2>Measured Results on <code>BouncingBalls3DDataset</code> (<code>100</code> Steps)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Configuration</th>
+          <th><code>loss_emb</code> / <code>loss_prob</code></th>
+          <th><code>loss_sigreg</code></th>
+          <th>Ternary <code>W</code> (<code>-1 / 0 / +1</code>)</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Val Ridge <code>R²</code></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>SignedMatcher only (<code>λ=0.0, lr=1e-3</code>)</td>
+          <td><code>0.1291 / 0.2423</code></td>
+          <td><code>0.0000</code></td>
+          <td><code>3 / 145 / 108</code></td>
+          <td><code>0.00031, 0.00031, 0.00031</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>SignedMatcher + SIGReg (<code>λ=0.1, lr=1e-3</code>)</td>
+          <td><code>0.1321 / 0.2349</code></td>
+          <td><code>0.5067</code></td>
+          <td><code>3 / 141 / 112</code></td>
+          <td><code>0.00032, 0.00032, 0.00032</code></td>
+          <td><code>-0.0167, -0.0475, -0.0548</code></td>
+        </tr>
+        <tr>
+          <td>SignedMatcher + SIGReg (<code>λ=0.1, lr=2e-4</code>)</td>
+          <td><code>0.1463 / 0.2201</code></td>
+          <td><code>0.5295</code></td>
+          <td><code>4 / 148 / 104</code></td>
+          <td><code>0.00538, 0.00538, 0.00538</code></td>
+          <td><code>-0.0075, -0.0432, -0.0493</code></td>
+        </tr>
+        <tr>
+          <td>SignedMatcher + SIGReg (<code>λ=1.0, lr=2e-4</code>)</td>
+          <td><code>0.1455 / 0.2214</code></td>
+          <td><code>0.5208</code></td>
+          <td><code>4 / 148 / 104</code></td>
+          <td><code>0.00453, 0.00452, 0.00453</code></td>
+          <td><code>-0.0106, -0.0444, -0.0510</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

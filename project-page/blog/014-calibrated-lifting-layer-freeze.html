@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calibrated Lifting + Layer Freezing Without Regularizers — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./013-layer-freeze-no-tricks-control.html">Prev: No-Tricks Control</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 014 · Calibrated 3D-to-2D Lifting Only + Layer Freezing</span>
+    <h1>Adding Only Calibrated 3D-to-2D Lifting Preserves Ridge <code>R² = 0.83–0.86</code>, Yet Still Needs Regularizers for Probes &amp; <code>4/4</code> Modes</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Post 013 (on <code>exp/layer-freeze-no-tricks</code>), the blind Post-007 <code>TpvViewLifter</code> with
+      <code>LayerFreezeSchedule</code> and zero regularizers collapsed to <code>std = 0.00024–0.00623</code> and
+      <code>Ridge R² = 0.01–0.22</code>. Next we added <strong>only</strong> our camera-calibrated 3D-to-2D
+      <code>TpvViewLifter</code> (preserving 3D projection, <code>F.grid_sample</code>, spatial
+      <code>attn_bias</code>, and unclamped outputs) back onto <code>exp/layer-freeze-no-tricks</code>—still
+      with <strong>zero</strong> variance/diversity/InfoMax losses (<code>sigreg_weight = 0.0</code>,
+      <code>mode_diversity_weight = 0.0</code>, <code>infomax_loss_weight = 0.0</code>, <code>use_ema = false</code>,
+      weighted-sum <code>RouterCrossPlanePredictor</code>)—to isolate what calibrated geometry plus layer freezing
+      achieves on its own.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We copied calibrated <code>TpvViewLifter</code> from <code>stable</code> onto
+      <code>exp/layer-freeze-no-tricks</code> and ran a 9-way controlled benchmark across
+      <code>control</code> (no schedule) vs. <code>LayerFreezeSchedule</code> (<code>global</code> vs.
+      <code>per_component</code>, <code>lr = 1e-3</code> vs. <code>2e-4</code>, <code>200</code> vs.
+      <code>600</code> steps).
+    </p>
+    <div class="callout">
+      <strong>Headline Measured Findings (Calibrated Lifter + Layer Freezing, Zero Regularizers):</strong>
+      <ul>
+        <li><strong>Closed-Form Ridge <code>R²</code> Stays Locked at <code>0.829–0.867</code>:</strong> Simply
+          replacing blind attention with calibrated 3D-to-2D lifting keeps closed-form Ridge <code>R²</code> high
+          across every run (vs. <code>0.009–0.225</code> with the blind lifter).</li>
+        <li><strong>Variance Still Contracts Without <code>SigRegLoss</code>:</strong> At <code>lr = 1e-3</code>,
+          <code>per_component + matched</code> (<code>600</code> steps) shrank to
+          <code>std = 0.00488–0.00566</code>; <code>global + matched</code> slowed shrinkage to
+          <code>0.00626–0.00713</code> (at <code>1e-3</code>) and <strong><code>0.02367–0.02570</code></strong>
+          (at <code>lr = 2e-4</code>, `600` steps).</li>
+        <li><strong>Still Misses <code>PlaneProbe R²</code> &amp; <code>4/4</code> Modes Without Regularizers:</strong>
+          Without <code>SigRegLoss</code> + <code>ModeDiversityLoss</code> + Clean InfoMax, AdamW
+          <code>PlaneProbe R²</code> dropped from step-0 (<code>0.155 / 0.112 / 0.114</code>) down to
+          <code>-0.025 .. +0.043</code>, and eval <code>top1</code> remained <code>1/4</code> at
+          <code>lr = 1e-3</code> (or <code>2/4</code> at <code>lr = 2e-4</code>)—compared to
+          <strong><code>0.649 / 0.350 / 0.378</code></strong> and <strong><code>4/4</code></strong> on
+          <code>stable</code>.</li>
+      </ul>
+    </div>
+
+    <h2>Measured Comparison (`BouncingBalls3DDataset`, `256` Train / `64` Val, `use_ema = false`)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Variant (Calibrated Lifter, <code>0</code> Regularizers)</th>
+          <th>Steps</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Closed-Form Ridge <code>R²</code></th>
+          <th><code>PlaneProbe R²</code></th>
+          <th>Eval <code>top1</code> / Entropy</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Init Step 0 (Calibrated Lifter)</td>
+          <td><code>0</code></td>
+          <td><code>0.0534, 0.0509, 0.0515</code></td>
+          <td><code>0.837, 0.816, 0.847</code></td>
+          <td><code>0.155, 0.112, 0.114</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.73–0.92</code></td>
+        </tr>
+        <tr>
+          <td>Control (No schedule, <code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00549, 0.00474, 0.00497</code></td>
+          <td><code>0.854, 0.839, 0.867</code></td>
+          <td><code>-0.001, -0.017, -0.022</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.52–1.00</code></td>
+        </tr>
+        <tr>
+          <td>Control (No schedule, <code>lr=2e-4</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.01780, 0.01634, 0.01671</code></td>
+          <td><code>0.837, 0.820, 0.857</code></td>
+          <td><code>0.004, -0.009, -0.018</code></td>
+          <td><code>1/4, 2/4, 2/4</code> | <code>0.85–1.00</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00811, 0.00718, 0.00743</code></td>
+          <td><code>0.854, 0.829, 0.863</code></td>
+          <td><code>-0.004, -0.015, -0.021</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.56–0.92</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00755, 0.00656, 0.00689</code></td>
+          <td><code>0.847, 0.843, 0.856</code></td>
+          <td><code>0.003, -0.011, -0.018</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.79–0.89</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.00713, 0.00626, 0.00650</code></td>
+          <td><code>0.857, 0.837, 0.864</code></td>
+          <td><code>0.003, -0.018, -0.025</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.80–0.95</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.00566, 0.00488, 0.00512</code></td>
+          <td><code>0.853, 0.836, 0.856</code></td>
+          <td><code>0.003, -0.016, -0.022</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.80–0.90</code></td>
+        </tr>
+        <tr>
+          <td><strong><code>global + matched</code> (<code>lr=2e-4</code>)</strong></td>
+          <td><code>600</code></td>
+          <td><strong><code>0.02570, 0.02367, 0.02420</code></strong></td>
+          <td><strong><code>0.833, 0.835, 0.857</code></strong></td>
+          <td><code>0.043, 0.014, 0.003</code></td>
+          <td><code>2/4, 2/4, 2/4</code> | <code>0.92–0.93</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>lr=2e-4</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.02115, 0.01941, 0.01985</code></td>
+          <td><code>0.832, 0.836, 0.855</code></td>
+          <td><code>0.017, -0.009, -0.014</code></td>
+          <td><code>1/4, 1/4, 3/4</code> | <code>0.79–0.88</code></td>
+        </tr>
+        <tr>
+          <td><em>Reference: Full <code>stable</code> Stack (Post 012)</em></td>
+          <td><code>600</code></td>
+          <td><em><code>0.0448, 0.0405, 0.0410</code></em></td>
+          <td><em><code>0.844, 0.820, 0.853</code></em></td>
+          <td><em><code>0.649, 0.350, 0.378</code></em></td>
+          <td><em><code>4/4, 4/4, 4/4</code></em></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Summary of Component Contributions</h2>
+    <ul>
+      <li><strong>Calibrated 3D-to-2D Lifting alone:</strong> Solves spatial geometry (<code>Ridge R²: 0.01–0.22 → 0.83–0.86</code>).</li>
+      <li><strong><code>LayerFreezeSchedule</code>:</strong> Halts/slows variance decay (especially at <code>lr=2e-4</code>) and amplifies linear probe conditioning when regularizers are present.</li>
+      <li><strong><code>SigRegLoss</code> + <code>ModeDiversityLoss</code> + Clean InfoMax (<code>stable</code>):</strong> Required to convert preserved Ridge geometry into high AdamW <code>PlaneProbe R²</code> (<code>0.35–0.65</code>) and full <code>4/4</code> active mode routing.</li>
+    </ul>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

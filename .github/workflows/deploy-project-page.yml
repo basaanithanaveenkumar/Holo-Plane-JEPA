@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME:-main}" --single-branch "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact from project-page

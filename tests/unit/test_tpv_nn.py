@@ -48,7 +48,7 @@ def test_tpv_view_lifter_produces_three_orthogonal_planes() -> None:
 
     (planes["hw"].sum() + planes["dh"].sum() + planes["wd"].sum()).backward()
     assert cam_tokens.grad is not None
-    assert not hasattr(lifter, "out_norm")
+    assert hasattr(lifter, "out_norm")
 
 
 def test_tpv_view_lifter_rejects_wrong_camera_count() -> None:

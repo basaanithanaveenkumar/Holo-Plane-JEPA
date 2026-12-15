@@ -1,4 +1,4 @@
-"""Multi-mode noisy router with brief exploration noise and load-balancing bias."""
+"""Multi-mode noisy router with brief exploration noise and load-balancing bias (Post-007 baseline)."""
 
 import math
 
@@ -35,7 +35,6 @@ class NoiseBestKRouter(nn.Module):
         self.exploration_steps = exploration_steps
         self.usage_ema_decay = usage_ema_decay
 
-        self.pool_linear = nn.Linear(in_dim, 1)
         self.gate_linear = nn.Linear(in_dim, num_modes)
         self.noise_linear = nn.Linear(in_dim, num_modes)
 
@@ -54,18 +53,12 @@ class NoiseBestKRouter(nn.Module):
 
     def forward(self, context_tokens: torch.Tensor) -> dict[str, torch.Tensor]:
         """Compute mode probabilities ``(B, M)`` and load-balancing diagnostics."""
-        # 1. Compute scale-invariant attention-contrast pooling so shared scene background cancels out
-        # regardless of how many planes survived PlaneDropout or batch size (including B=1).
-        unit_tokens = F.layer_norm(context_tokens, (context_tokens.shape[-1],), eps=1e-10)  # (B, N, D)
-        pool_scores = self.pool_linear(unit_tokens).squeeze(-1)  # (B, N)
-        pool_weights = torch.softmax(pool_scores, dim=-1)  # (B, N)
-        contrast_weights = pool_weights - (1.0 / float(context_tokens.shape[1]))  # (B, N)
-        pooled_contrast = (contrast_weights.unsqueeze(-1) * unit_tokens).sum(dim=1)  # (B, D)
-        routed_feat = F.layer_norm(pooled_contrast, (pooled_contrast.shape[-1],), eps=1e-10)  # (B, D)
+        # 1. Pool cross-plane context tokens into a scene-level routing vector.
+        pooled = context_tokens.mean(dim=1)  # (B, D)
 
         # 2. Compute clean logits and learned input-dependent Gaussian noise scale.
-        clean_logits = self.gate_linear(routed_feat)  # (B, M)
-        noise_std = F.softplus(self.noise_linear(routed_feat)) + self.noise_eps  # (B, M)
+        clean_logits = self.gate_linear(pooled)  # (B, M)
+        noise_std = F.softplus(self.noise_linear(pooled)) + self.noise_eps  # (B, M)
 
         # 3. During training, apply load-balancing bias + learned & exploration noise.
         if self.training:
@@ -87,20 +80,14 @@ class NoiseBestKRouter(nn.Module):
         else:
             probs = torch.softmax(logits, dim=-1)  # (B, M)
 
-        # 5. Compute Switch balance loss on noisy routed probs and InfoMax loss directly on
-        # noise-free clean_probs so load_bias/noise cannot mask eval-time 1/M modal collapse.
+        # 5. Compute Switch-style load-balancing loss, normalized entropy, and active modes.
         mean_probs = probs.mean(dim=0)  # (M,)
         winners = probs.argmax(dim=-1)  # (B,)
         frac = F.one_hot(winners, num_classes=self.num_modes).float().mean(dim=0)  # (M,)
         balance_loss = float(self.num_modes) * (frac * mean_probs).sum()  # scalar ()
 
-        clean_probs = torch.softmax(clean_logits, dim=-1)  # (B, M)
-        clean_mean_probs = clean_probs.mean(dim=0)  # (M,)
         denom = math.log(max(2, self.num_modes))
         entropy = -(mean_probs * torch.log(mean_probs + 1e-8)).sum() / denom  # scalar ()
-        clean_marg_entropy = -(clean_mean_probs * torch.log(clean_mean_probs + 1e-8)).sum() / denom  # scalar ()
-        clean_sample_entropy = -(clean_probs * torch.log(clean_probs + 1e-8)).sum(dim=-1).mean() / denom  # scalar ()
-        infomax_loss = clean_sample_entropy + 2.0 * (1.0 - clean_marg_entropy)  # scalar ()
         active_modes = (mean_probs > (0.25 / float(self.num_modes))).sum()  # scalar ()
 
         if self.training:
@@ -116,7 +103,7 @@ class NoiseBestKRouter(nn.Module):
             "logits": logits,
             "noise_std": noise_std,
             "balance_loss": balance_loss,
-            "infomax_loss": infomax_loss,
+            "infomax_loss": torch.zeros((), device=probs.device),
             "entropy": entropy,
             "active_modes": active_modes,
         }

@@ -26,9 +26,11 @@ class RouterCrossPlanePredictor(nn.Module):
         balance_bias_strength: float = 0.0,
         exploration_noise_scale: float = 0.0,
         exploration_steps: int = 0,
+        blend_modes: bool = False,
     ) -> None:
         super().__init__()
         self.num_modes = num_modes
+        self.blend_modes = blend_modes
         self.router = NoiseBestKRouter(
             in_dim=context_dim,
             num_modes=num_modes,
@@ -79,8 +81,13 @@ class RouterCrossPlanePredictor(nn.Module):
         ]
         mode_preds = torch.stack(mode_outputs, dim=1)  # (B, M, N_tgt, D_ctx)
 
+        if self.blend_modes:
+            pred_latents = (probs.unsqueeze(-1).unsqueeze(-1) * mode_preds).sum(dim=1)  # (B, N_tgt, D_ctx)
+        else:
+            pred_latents = None
+
         if return_details:
-            return {
+            out = {
                 "mode_preds": mode_preds,
                 "router_probs": probs,
                 "noise_std": route_out["noise_std"],
@@ -89,4 +96,9 @@ class RouterCrossPlanePredictor(nn.Module):
                 "entropy": route_out["entropy"],
                 "active_modes": route_out["active_modes"],
             }
+            if pred_latents is not None:
+                out["pred_latents"] = pred_latents
+            return out
+        if pred_latents is not None:
+            return pred_latents  # (B, N_tgt, D_ctx)
         return mode_preds  # (B, M, N_tgt, D_ctx)

@@ -108,23 +108,15 @@ def test_noise_best_k_router_load_balancing_bias_wakes_dead_modes() -> None:
 
 
 def test_noise_best_k_router_infomax_and_scale_invariance() -> None:
-    """Router normalizes tiny pooled embeddings and penalizes 1/M batch collapse via infomax_loss."""
+    """Post-007 baseline NoiseBestKRouter exposes balance_loss and zero infomax_loss."""
     torch.manual_seed(0)
     router = NoiseBestKRouter(in_dim=32, num_modes=4, top_k=2)
     router.eval()
 
     x = torch.randn(6, 8, 32)
-    out_full = router(x)
-    out_scaled = router(x * 0.01)
-    assert torch.allclose(out_full["probs"], out_scaled["probs"], atol=1e-5)
-    assert "infomax_loss" in out_full
-
-    # Collapsed gate (always picks mode 0) should have higher infomax_loss than diverse routing.
-    with torch.no_grad():
-        router.gate_linear.weight.zero_()
-        router.gate_linear.bias.copy_(torch.tensor([5.0, 0.0, 0.0, 0.0]))
-    out_collapsed = router(x)
-    assert out_collapsed["infomax_loss"].item() > 0.9
+    out = router(x)
+    assert out["infomax_loss"].item() == 0.0
+    assert out["balance_loss"].item() >= 0.0
 
 
 def test_mode_diversity_loss_penalizes_clones_and_vanishes_on_orthogonal() -> None:

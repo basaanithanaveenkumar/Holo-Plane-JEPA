@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controlled Ablation: Does Layer Freezing Alone Prevent Collapse (Without Tricks)? — Holo-Plane-JEPA</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="../index.html">Holo-Plane-JEPA (TPV-JEPA)</a>
+      <div class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="./index.html">Blog</a>
+        <a href="./012-layer-freeze-schedule.html">Prev: Layer Freeze Schedule</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="article-container">
+    <span class="pill">Post 013 · Clean No-Tricks Control Experiment</span>
+    <h1>Controlled Test: Random Layer Freezing Without Collapse Tricks Slows Collapse, Does Not Stop It</h1>
+
+    <h2>Why</h2>
+    <p>
+      In Post 012, random equal-step layer freezing (<code>2</code> active groups every <code>10</code> steps with
+      <code>use_ema = false</code>) kept feature spread at <code>0.040–0.057</code> and achieved <code>4/4</code>
+      active modes. However, that test still had all of our earlier anti-collapse mechanisms active
+      (<code>SigRegLoss</code>, <code>ModeDiversityLoss</code>, Clean InfoMax, attention-contrast pooling, and
+      calibrated 3D-to-2D <code>TpvViewLifter</code>). To test whether random layer freezing <em>on its own</em>
+      actually prevents model collapse or modal collapse, we snapshot <code>stable</code> and ran a clean controlled
+      experiment on branch <code>exp/layer-freeze-no-tricks</code> stripped back to the Post-007 baseline—zero
+      variance regularizers, zero diversity/InfoMax losses, blind <code>TpvViewLifter</code> with
+      <code>out_norm</code>, plain <code>mean</code> routing, weighted-sum <code>RouterCrossPlanePredictor</code>,
+      and <code>use_ema = false</code>.
+    </p>
+
+    <h2>What</h2>
+    <p>
+      We restored Post-007 modules in <code>exp/layer-freeze-no-tricks</code>, created
+      <code>configs/experiments/tpv_jepa_layer_freeze_no_tricks.yaml</code>, and compared all-layer training against
+      <code>LayerFreezeSchedule</code> (<code>2</code> active layers per <code>10</code>-step window across
+      <code>global</code> vs. <code>per_component</code>, <code>matched</code> vs. <code>independent</code> target
+      sync, <code>lr = 1e-3</code> vs. <code>2e-4</code>, and <code>200</code> vs. <code>600</code> steps).
+    </p>
+    <div class="callout">
+      <strong>Headline Honest Result (Zero Collapse Tricks Active):</strong>
+      <ul>
+        <li><strong>Layer Freezing Alone Does NOT Prevent Representation Collapse:</strong> Without
+          <code>SigRegLoss</code> / <code>ModeDiversityLoss</code> / calibrated lifting, <code>std</code> still decayed
+          monotonically below the <code>0.005</code> collapse threshold:
+          <code>0.0401 → 0.00043</code> at <code>200</code> steps and <strong><code>0.00024</code></strong> at
+          <code>600</code> steps (<code>per_component + matched, lr=1e-3</code>); and
+          <code>0.0401 → 0.00446</code> (<code>200</code> steps) to <strong><code>0.00090</code></strong>
+          (<code>600</code> steps) under <code>global + matched, lr=1e-3</code>. Even at <code>lr=2e-4</code>,
+          <code>std</code> fell <code>6.4x</code> to <code>0.00623</code> by step <code>600</code> with
+          <code>PlaneProbe R² &lt; 0</code>.</li>
+        <li><strong>Layer Freezing Alone Does NOT Prevent Modal Collapse:</strong> Eval <code>top1</code> remained
+          <strong><code>1/4</code></strong> across every single run on all three planes (<code>HW, DH, WD</code>).</li>
+        <li><strong>Why Post 012 Appeared Stronger:</strong> Freezing <code>21/23</code> layers simply divides the
+          effective per-layer learning steps by ~<code>4x–11x</code>, slowing contraction proportionally; in
+          <code>stable</code>, layer freezing stabilized <code>SigRegLoss</code> and <code>ModeDiversityLoss</code>
+          rather than replacing them.</li>
+      </ul>
+    </div>
+
+    <h2>Measured Results Without Collapse Tricks (<code>BouncingBalls3DDataset</code>, <code>256</code> Train / <code>64</code> Val)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Run (<code>use_ema = false</code>, <code>0</code> Tricks)</th>
+          <th>Steps</th>
+          <th>Batch <code>std</code> (<code>HW, DH, WD</code>)</th>
+          <th>Closed-Form Ridge <code>R²</code></th>
+          <th><code>PlaneProbe R²</code></th>
+          <th>Eval <code>top1</code> / Entropy (<code>HW, DH, WD</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Init Step 0 (Post-007 blind <code>TpvViewLifter</code>)</td>
+          <td><code>0</code></td>
+          <td><code>0.0401, 0.0401, 0.0402</code></td>
+          <td><code>0.263, 0.189, 0.303</code></td>
+          <td><code>0.037, -0.001, 0.022</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.993, 0.798, 0.974</code></td>
+        </tr>
+        <tr>
+          <td>Control (No schedule, <code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00031, 0.00031, 0.00031</code></td>
+          <td><code>0.043, 0.022, 0.018</code></td>
+          <td><code>-0.006, -0.023, -0.028</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.999, 0.997, 0.997</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00043, 0.00043, 0.00043</code></td>
+          <td><code>0.051, 0.023, 0.022</code></td>
+          <td><code>-0.006, -0.023, -0.028</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.619, 0.823, 0.370</code></td>
+        </tr>
+        <tr>
+          <td><code>global + independent</code> (<code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00126, 0.00126, 0.00126</code></td>
+          <td><code>0.121, 0.110, 0.106</code></td>
+          <td><code>-0.006, -0.023, -0.027</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.797, 0.480, 0.423</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>200</code></td>
+          <td><code>0.00445, 0.00446, 0.00447</code></td>
+          <td><code>0.225, 0.132, 0.215</code></td>
+          <td><code>-0.004, -0.022, -0.027</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.658, 0.431, 0.654</code></td>
+        </tr>
+        <tr>
+          <td><code>per_component + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.00024, 0.00024, 0.00024</code></td>
+          <td><code>0.027, 0.009, 0.011</code></td>
+          <td><code>-0.006, -0.023, -0.028</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.652, 0.749, 0.370</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>lr=1e-3</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.00090, 0.00090, 0.00090</code></td>
+          <td><code>0.100, 0.055, 0.092</code></td>
+          <td><code>-0.006, -0.023, -0.028</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.444, 0.604, 0.489</code></td>
+        </tr>
+        <tr>
+          <td><code>global + matched</code> (<code>lr=2e-4</code>)</td>
+          <td><code>600</code></td>
+          <td><code>0.00623, 0.00623, 0.00623</code></td>
+          <td><code>0.174, 0.106, 0.170</code></td>
+          <td><code>-0.006, -0.023, -0.027</code></td>
+          <td><code>1/4, 1/4, 1/4</code> | <code>0.866, 0.767, 0.662</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Takeaway</h2>
+    <p>
+      Random equal-step layer freezing is a useful <strong>stabilizer</strong> when paired with explicit variance and
+      mode-diversity regularizers (as preserved on branch <code>stable</code>), because keeping <code>L - 2</code>
+      layers frozen dampens rapid contraction. On its own—with no variance regularizer, no mode diversity loss, and
+      <code>use_ema = false</code>—it does <strong>not</strong> prevent representation collapse or modal collapse; it
+      only dilutes the optimization speed until the model converges to the exact same collapsed fixed point.
+    </p>
+
+    <footer>
+      Holo-Plane-JEPA (TPV-JEPA) · Physical AI Engineering Blog · <a href="./index.html">Back to Blog Index</a>
+    </footer>
+  </main>
+</body>
+</html>

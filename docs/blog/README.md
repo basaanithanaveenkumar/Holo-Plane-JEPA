@@ -14,3 +14,4 @@ Per-topic writeups explaining each Physical AI milestone from first principles, 
 10. [010 — True TPVFormer-Style Calibrated 3D-to-2D Lifting & Unclamped Outputs Stop Collapse](./010_calibrated_tpv_lifter.md)
 11. [011 — Stopping Predictor Modal Collapse with `ModeDiversityLoss`, Attention-Contrast Pooling & Clean InfoMax](./011_fixing_modal_collapse.md)
 12. [012 — Random Equal-Step Layer Freezing Stops Variance Shrinkage & Hits 4/4 Modes Without EMA](./012_layer_freeze_schedule.md)
+13. [013 — Controlled Test: Random Layer Freezing Without Collapse Tricks Slows Collapse, Does Not Stop It](./013_layer_freeze_no_tricks_control.md)

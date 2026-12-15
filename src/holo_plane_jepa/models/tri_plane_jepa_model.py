@@ -412,7 +412,18 @@ class TriPlaneJepaModel(nn.Module):
                     tgt_modes = tgt_latents  # (B, M, N_tgt_p, D)
                     tgt_probs = tgt_probs_by_plane[name]  # (B, M)
 
-                if self.matcher_mode == "signed":
+                if "pred_latents" in pred_out:
+                    pred_latents = pred_out["pred_latents"]  # (B, N_tgt_p, D)
+                    plane_loss = F.smooth_l1_loss(pred_latents, tgt_latents)  # scalar ()
+                    align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
+                    align_loss, sim_max, prob_max = self._compute_router_alignment(
+                        pred_modes,
+                        pred_probs,
+                        align_tgt,
+                    )
+                    outputs[f"pred_{name}"] = pred_latents
+                    outputs[f"target_{name}"] = tgt_latents
+                elif self.matcher_mode == "signed":
                     matcher = getattr(self, f"matcher_{name}")
                     match_out = matcher(
                         e_pred=pred_modes,
@@ -446,8 +457,11 @@ class TriPlaneJepaModel(nn.Module):
                     if self.mode_diversity is not None
                     else torch.zeros((), device=device)
                 )
-                outputs[f"pred_{name}"] = pred_modes
-                outputs[f"target_{name}"] = tgt_modes if tgt_modes.shape[1] == pred_modes.shape[1] else tgt_modes.expand_as(pred_modes)
+                outputs[f"pred_{name}"] = outputs.get(f"pred_{name}", pred_modes)
+                outputs[f"target_{name}"] = outputs.get(
+                    f"target_{name}",
+                    tgt_modes if tgt_modes.shape[1] == pred_modes.shape[1] else tgt_modes.expand_as(pred_modes),
+                )
                 outputs[f"router_probs_{name}"] = pred_probs
                 outputs[f"sim_max_{name}"] = sim_max
                 outputs[f"prob_max_{name}"] = prob_max

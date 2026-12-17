@@ -11,7 +11,7 @@
 
 **TPV-JEPA** bridges Tri-Perspective View (TPV) 3D scene representations with Joint-Embedding Predictive Architectures (JEPA) for self-supervised 3D/4D representation learning from multi-camera Physical AI video streams. By lifting multi-view images onto three orthogonal planes ($HW, DH, WD$) and predicting masked spatial or cross-plane latents directly in tri-plane embedding space, TPV-JEPA avoids both the cubic $O(HWD)$ cost of dense voxel grids and the pixel-level rendering overhead of generative occupancy world models.
 
-![Multi-Camera Physical AI Views lifted onto 3D TPV](docs/assets/tpv_triplane_lifting.jpg)
+![Holo-Plane-JEPA High-Level Architecture](docs/assets/holo_plane_jepa_high_level.jpg)
 
 ---
 
@@ -23,13 +23,11 @@
 - **Cross-Plane Masked Prediction & 3 Predictors:** Uses three dedicated predictors (`predictor_hw`, `predictor_dh`, `predictor_wd`) attending to surviving cross-plane context to reconstruct and match all three target plane embeddings.
 - **Configurable Target Strategy (`use_ema`):** Supports frozen EMA target updates (`use_ema: true`) or direct weight sync (`use_ema: false`, `momentum=0.0`) for non-EMA world-model comparisons.
 
-![Cross-Plane Masked Prediction with PlaneDropout and 3 Predictors](docs/assets/cross_plane_jepa_dropout.jpg)
-
 ---
 
 ## Architecture Overview
 
-![Holo-Plane-JEPA Complete Physical AI Architecture](docs/assets/holo_plane_jepa_full_architecture.jpg)
+![Holo-Plane-JEPA Detailed Implementation Architecture](docs/assets/holo_plane_jepa_detailed_architecture.jpg)
 
 ```mermaid
 flowchart LR

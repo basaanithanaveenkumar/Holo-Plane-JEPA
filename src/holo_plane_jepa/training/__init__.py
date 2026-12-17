@@ -3,11 +3,13 @@
 from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
 from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
 from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
 from holo_plane_jepa.training.tensorboard_logger import TensorBoardExperimentLogger
 
 __all__ = [
     "LayerFreezeSchedule",
     "MuonAdamWOptimizer",
     "PlaneCollapseEvaluator",
+    "RepresentationVisualizer",
     "TensorBoardExperimentLogger",
 ]

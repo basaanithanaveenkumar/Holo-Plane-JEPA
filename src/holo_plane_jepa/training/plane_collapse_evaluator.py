@@ -15,6 +15,7 @@ from holo_plane_jepa.registries.builder import build_from_cfg
 from holo_plane_jepa.registries.instances import DATASETS, MODELS
 from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
 from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
+from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
 from holo_plane_jepa.training.tensorboard_logger import TensorBoardExperimentLogger
 
 
@@ -114,6 +115,14 @@ class PlaneCollapseEvaluator:
             else None
         )
         param_log_every = max(1, int(tb_cfg.get("param_log_every", 500)))
+        visual_log_every = max(1, int(tb_cfg.get("visual_log_every", max(1, min(50, jepa_steps)))))
+        if tb_logger is not None:
+            tb_logger.log_config(cfg, step=0)
+        plane_shapes = {
+            "hw": (int(model.view_lifter.tpv_h), int(model.view_lifter.tpv_w)),
+            "dh": (int(model.view_lifter.tpv_z), int(model.view_lifter.tpv_h)),
+            "wd": (int(model.view_lifter.tpv_w), int(model.view_lifter.tpv_z)),
+        }
 
         sched_cfg = eval_cfg.get("layer_schedule") or {}
         layer_sched = (
@@ -154,9 +163,71 @@ class PlaneCollapseEvaluator:
             loss_val = float(out["loss"].detach().item())
             jepa_losses.append(loss_val)
             if tb_logger is not None:
-                tb_logger.log_scalars(step=step + 1, metrics={"loss/total": loss_val})
-                if (step + 1) % param_log_every == 0 or step == 0 or (step + 1) == jepa_steps:
-                    tb_logger.log_all_parameters(step=step + 1, model=model, include_histograms=True)
+                step_num = step + 1
+                step_scalars: dict[str, float] = {"loss/total": loss_val}
+                for key in ("loss_hw", "loss_dh", "loss_wd", "loss_align", "loss_balance", "loss_mode_div", "loss_infomax"):
+                    if key in out and torch.is_tensor(out[key]):
+                        step_scalars[f"loss/{key.removeprefix('loss_')}"] = float(out[key].detach().item())
+                for plane in ("hw", "dh", "wd"):
+                    for diag in ("entropy", "active_modes", "sim_max", "prob_max"):
+                        full_key = f"{diag}_{plane}"
+                        if full_key in out and torch.is_tensor(out[full_key]):
+                            step_scalars[f"router/{full_key}"] = float(out[full_key].detach().item())
+                tb_logger.log_scalars(step=step_num, metrics=step_scalars)
+
+                if step_num % visual_log_every == 0 or step == 0 or step_num == jepa_steps:
+                    if "lifted_planes" in out and "target_indices" in out:
+                        pred_map = {p: out[f"pred_{p}"] for p in ("hw", "dh", "wd")}
+                        tgt_map = {p: out[f"target_{p}"] for p in ("hw", "dh", "wd")}
+                        tb_logger.log_scalars(
+                            step=step_num,
+                            metrics=RepresentationVisualizer.compute_representation_metrics(
+                                lifted_planes=out["lifted_planes"],
+                                pred_planes=pred_map,
+                                target_planes=tgt_map,
+                            ),
+                        )
+                        tb_logger.log_image(
+                            "visuals/original_vs_lifted_pca",
+                            RepresentationVisualizer.build_original_vs_lifted_panel(
+                                images=batch["images"],
+                                lifted_planes=out["lifted_planes"],
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "visuals/target_vs_predicted_pca",
+                            RepresentationVisualizer.build_target_vs_predicted_panel(
+                                target_planes=tgt_map,
+                                pred_planes=pred_map,
+                                target_indices=out["target_indices"],
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        if step_num == jepa_steps:
+                            emb_chunks: list[torch.Tensor] = []
+                            emb_labels: list[str] = []
+                            for plane in ("hw", "dh", "wd"):
+                                lifted_p = out["lifted_planes"][plane][0].detach().float().cpu()
+                                pred_p, tgt_p = RepresentationVisualizer._select_best_mode(
+                                    pred_map[plane].detach().float().cpu(),
+                                    tgt_map[plane].detach().float().cpu(),
+                                )
+                                emb_chunks.extend([lifted_p, pred_p[0], tgt_p[0]])
+                                emb_labels.extend([f"lifted_{plane}"] * lifted_p.shape[0])
+                                emb_labels.extend([f"pred_{plane}"] * pred_p[0].shape[0])
+                                emb_labels.extend([f"target_{plane}"] * tgt_p[0].shape[0])
+                            tb_logger.log_embeddings(
+                                "embeddings/lifted_pred_target",
+                                torch.cat(emb_chunks, dim=0),
+                                metadata=emb_labels,
+                                step=step_num,
+                            )
+
+                if step_num % param_log_every == 0 or step == 0 or step_num == jepa_steps:
+                    tb_logger.log_all_parameters(step=step_num, model=model, include_histograms=True)
 
         if layer_sched is not None:
             layer_sched.unfreeze_online(model)

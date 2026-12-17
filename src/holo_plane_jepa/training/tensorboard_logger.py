@@ -1,11 +1,13 @@
 """TensorBoard scalar, text, and per-parameter histogram logger for TPV-JEPA."""
 
 from pathlib import Path
+from typing import Any
 
 from loguru import logger
 import torch
 import torch.nn as nn
 from torch.utils.tensorboard import SummaryWriter
+import yaml
 
 
 class TensorBoardExperimentLogger:
@@ -25,6 +27,31 @@ class TensorBoardExperimentLogger:
     def log_text(self, tag: str, text_string: str, step: int = 0) -> None:
         """Write a markdown/text artifact to TensorBoard."""
         self.writer.add_text(tag, text_string, global_step=step)
+
+    def log_config(self, cfg: dict[str, Any], step: int = 0) -> None:
+        """Log the full resolved YAML experiment configuration to TensorBoard."""
+        yaml_str = yaml.safe_dump(cfg, sort_keys=False)
+        self.writer.add_text("config/resolved_yaml", f"```yaml\n{yaml_str}\n```", global_step=step)
+
+    def log_image(self, tag: str, image: torch.Tensor, step: int) -> None:
+        """Write a ``(3, H, W)`` float image tensor in ``[0, 1]`` to TensorBoard."""
+        img = torch.clamp(image.detach().float().cpu(), 0.0, 1.0)
+        self.writer.add_image(tag, img, global_step=step, dataformats="CHW")
+
+    def log_embeddings(
+        self,
+        tag: str,
+        embeddings: torch.Tensor,
+        metadata: list[str] | None = None,
+        step: int = 0,
+    ) -> None:
+        """Write ``(N, D)`` embeddings to TensorBoard Projector for interactive PCA/t-SNE."""
+        self.writer.add_embedding(
+            embeddings.detach().float().cpu(),
+            metadata=metadata,
+            tag=tag,
+            global_step=step,
+        )
 
     @torch.no_grad()
     def log_all_parameters(

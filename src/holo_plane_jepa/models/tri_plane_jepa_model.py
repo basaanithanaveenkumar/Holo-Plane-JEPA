@@ -330,6 +330,8 @@ class TriPlaneJepaModel(nn.Module):
             "surviving_planes": surviving_planes,
             "embed_noise_std": sum(noise_stds) / 3.0,
             "loss_sigreg": loss_sigreg,
+            "lifted_planes": {name: feat.detach() for name, feat in online_planes.items()},
+            "target_indices": target_indices,
         }
         tgt_latents_by_plane: dict[str, torch.Tensor] = {}
         tgt_probs_by_plane: dict[str, torch.Tensor] = {}

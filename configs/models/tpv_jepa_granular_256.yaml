@@ -1,0 +1,19 @@
+_base_: ./tpv_jepa_tiny.yaml
+
+model:
+  backbone:
+    img_size: 64
+    patch_size: 8
+    embed_dim: 256
+    num_heads: 8
+  view_lifter:
+    tpv_h: 12
+    tpv_w: 12
+    tpv_z: 8
+    embed_dim: 256
+    num_heads: 8
+  predictor:
+    max_tokens_per_plane: 144
+    context_dim: 256
+    predictor_dim: 128
+    num_heads: 8

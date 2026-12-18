@@ -93,7 +93,7 @@ class TriPlaneJepaModel(nn.Module):
         self.predictor_dh = build_from_cfg(predictor, PREDICTORS)
         self.predictor_wd = build_from_cfg(predictor, PREDICTORS)
 
-        if matcher_mode == "signed" and hasattr(self.predictor_hw, "mode_predictors"):
+        if matcher_mode == "signed" and hasattr(self.predictor_hw, "num_modes"):
             cfg_match = matcher_cfg or {
                 "type": "DifferentiableSignedMatcher",
                 "emb_dim": self.backbone.embed_dim,
@@ -214,7 +214,31 @@ class TriPlaneJepaModel(nn.Module):
         router_probs: torch.Tensor,
         tgt_modes: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Align online router probabilities with cosine similarity to target candidates."""
+        """Align online router probabilities (scene-level or per-token) with target similarity."""
+        if router_probs.ndim == 3:
+            # Per-token routing: (B, N_tgt, M) aligned against per-token cosine similarity.
+            sim = F.cosine_similarity(mode_preds, tgt_modes, dim=-1).permute(0, 2, 1)  # (B, N_tgt, M)
+            sim_pct = (sim.detach() + 1.0) * 0.5  # (B, N_tgt, M)
+            best_idx = sim.detach().argmax(dim=-1)  # (B, N_tgt)
+            flat_probs = router_probs.reshape(-1, router_probs.shape[-1])  # (B * N_tgt, M)
+            flat_sim = sim.detach().reshape(-1, sim.shape[-1])  # (B * N_tgt, M)
+            flat_best = best_idx.reshape(-1)  # (B * N_tgt,)
+            flat_sim_pct = sim_pct.reshape(-1, sim_pct.shape[-1])  # (B * N_tgt, M)
+
+            if self.similarity_align_mode == "soft_kl":
+                sim_dist = torch.softmax(flat_sim / self.similarity_temp, dim=-1)  # (B * N_tgt, M)
+                align_loss = F.kl_div(torch.log(flat_probs + 1e-8), sim_dist, reduction="batchmean")
+            elif self.similarity_align_mode == "top1_mse":
+                best_sim_pct = flat_sim_pct.gather(1, flat_best.unsqueeze(-1)).squeeze(-1)
+                max_prob = flat_probs.max(dim=-1).values
+                align_loss = F.cross_entropy(torch.log(flat_probs + 1e-8), flat_best) + F.mse_loss(
+                    max_prob, best_sim_pct
+                )
+            else:
+                align_loss = torch.zeros((), device=mode_preds.device)
+
+            return align_loss, flat_sim_pct.max(dim=-1).values.mean(), flat_probs.max(dim=-1).values.mean()
+
         sim = F.cosine_similarity(mode_preds, tgt_modes, dim=-1).mean(dim=-1)  # (B, M)
         sim_pct = (sim.detach() + 1.0) * 0.5  # (B, M)
         best_idx = sim.detach().argmax(dim=-1)  # (B,)
@@ -399,7 +423,7 @@ class TriPlaneJepaModel(nn.Module):
 
         for name, predictor in predictors.items():
             tgt_latents = tgt_latents_by_plane[name]  # (B, M, N_tgt_p, D) or (B, N_tgt_p, D)
-            if hasattr(predictor, "mode_predictors"):
+            if hasattr(predictor, "num_modes"):
                 pred_out = predictor(
                     context_tokens=cross_ctx,
                     context_plane_ids=cross_plane_ids,
@@ -408,8 +432,9 @@ class TriPlaneJepaModel(nn.Module):
                     target_pos_ids=target_indices[name],
                     return_details=True,
                 )
-                pred_modes = pred_out["mode_preds"]  # (B, K, N_tgt_p, D)
-                pred_probs = pred_out["router_probs"]  # (B, K)
+                pred_modes = pred_out["mode_preds"]  # (B, M, N_tgt_p, D)
+                pred_probs = pred_out["router_probs"]  # (B, M)
+                align_probs = pred_out.get("token_probs", pred_probs)  # (B, N_tgt_p, M) or (B, M)
 
                 if tgt_latents.ndim == 3:
                     tgt_modes = tgt_latents.unsqueeze(1)  # (B, 1, N_tgt_p, D)
@@ -424,7 +449,7 @@ class TriPlaneJepaModel(nn.Module):
                     align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
                     align_loss, sim_max, prob_max = self._compute_router_alignment(
                         pred_modes,
-                        pred_probs,
+                        align_probs,
                         align_tgt,
                     )
                     outputs[f"pred_{name}"] = pred_latents
@@ -445,7 +470,7 @@ class TriPlaneJepaModel(nn.Module):
                     align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
                     align_loss, sim_max, prob_max = self._compute_router_alignment(
                         pred_modes,
-                        pred_probs,
+                        align_probs,
                         align_tgt,
                     )
                 elif self.matcher_mode == "wta":
@@ -455,7 +480,7 @@ class TriPlaneJepaModel(nn.Module):
                     align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
                     align_loss, sim_max, prob_max = self._compute_router_alignment(
                         pred_modes,
-                        pred_probs,
+                        align_probs,
                         align_tgt,
                     )
                 else:
@@ -464,7 +489,7 @@ class TriPlaneJepaModel(nn.Module):
                     align_tgt = tgt_raw_plane_by_plane[name].unsqueeze(1).expand_as(pred_modes)
                     align_loss, sim_max, prob_max = self._compute_router_alignment(
                         pred_modes,
-                        pred_probs,
+                        align_probs,
                         align_tgt,
                     )
 
@@ -479,6 +504,8 @@ class TriPlaneJepaModel(nn.Module):
                     tgt_modes if tgt_modes.shape[1] == pred_modes.shape[1] else tgt_modes.expand_as(pred_modes),
                 )
                 outputs[f"router_probs_{name}"] = pred_probs
+                if "token_probs" in pred_out:
+                    outputs[f"token_probs_{name}"] = pred_out["token_probs"]
                 outputs[f"sim_max_{name}"] = sim_max
                 outputs[f"prob_max_{name}"] = prob_max
                 outputs[f"entropy_{name}"] = pred_out["entropy"]

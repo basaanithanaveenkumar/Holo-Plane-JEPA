@@ -1,0 +1,97 @@
+# ============================================================
+# Holo-Plane-JEPA (TPV-JEPA) - Base 256-Channel Granular Config
+#   - Backbone: VisionTransformer (64px, patch 8, 256ch, 4d, 8h)
+#   - Lifter: TpvViewLifter (16x16x8 -> 256/128/128 cells, 256ch, 2d, 8h)
+#   - Predictor: RouterCrossPlanePredictor (4 modes, 256->128->256, WTA)
+# ============================================================
+seed: 42
+device: cpu
+log_level: INFO
+
+dataset:
+  type: BouncingBalls3DDataset
+  num_samples: 128
+  num_objects: 2
+  img_size: 64
+  box_half_extent: 0.55
+  min_radius: 0.16
+  max_radius: 0.24
+  seed: 42
+
+model:
+  type: TriPlaneJepaModel
+  mask_ratio: 0.5
+  plane_drop_prob: 1.0
+  plane_drop_min: 1
+  plane_drop_max: 2
+  plane_drop_weights: [0.5, 0.25, 0.25]
+  use_ema: false
+  ema_momentum: 0.996
+  similarity_align_mode: soft_kl
+  similarity_temp: 0.1
+  align_weight: 1.0
+  balance_loss_weight: 0.25
+  matcher_mode: wta
+  wta_cfg:
+    type: RelaxedWtaLoss
+    epsilon: 0.05
+    beta: 1.0
+  sigreg_weight: 0.0
+  mode_diversity_weight: 0.0
+  infomax_loss_weight: 0.0
+  embed_noise_enabled: false
+  target_router_enabled: false
+  backbone:
+    type: VisionTransformer
+    img_size: 64
+    patch_size: 8
+    in_channels: 3
+    embed_dim: 256
+    depth: 4
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.0
+  view_lifter:
+    type: TpvViewLifter
+    num_cams: 3
+    tpv_h: 16
+    tpv_w: 16
+    tpv_z: 8
+    embed_dim: 256
+    num_heads: 8
+    depth: 2
+    mlp_ratio: 4.0
+    dropout: 0.0
+  predictor:
+    type: SinkhornCrossPlanePredictor
+    num_modes: 4
+    max_tokens_per_plane: 256
+    context_dim: 256
+    predictor_dim: 128
+    depth: 2
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.0
+    temperature: 0.5
+    sinkhorn_iters: 5
+    blend_modes: false
+
+eval:
+  optimizer: muon
+  val_samples: 64
+  batch_size: 16
+  jepa_steps: 200
+  probe_steps: 200
+  jepa_lr: 2.0e-4
+  probe_lr: 5.0e-3
+  tensorboard:
+    enabled: true
+    log_dir: runs/base_tpv_jepa_256
+    param_log_every: 50
+    visual_log_every: 20
+  layer_schedule:
+    enabled: true
+    active_layers: 2
+    window_steps: 10
+    scope: global
+    target_mode: matched

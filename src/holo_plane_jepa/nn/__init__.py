@@ -15,6 +15,8 @@ from holo_plane_jepa.nn.plane_probe import PlaneProbe
 from holo_plane_jepa.nn.relaxed_wta_loss import RelaxedWtaLoss
 from holo_plane_jepa.nn.router_cross_plane_predictor import RouterCrossPlanePredictor
 from holo_plane_jepa.nn.sigreg_loss import SigRegLoss
+from holo_plane_jepa.nn.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
+from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
 from holo_plane_jepa.nn.tpv_lifter import TpvViewLifter
 from holo_plane_jepa.nn.transformer_block import TransformerBlock
 from holo_plane_jepa.nn.vit import VisionTransformer
@@ -35,6 +37,8 @@ __all__ = [
     "RelaxedWtaLoss",
     "RouterCrossPlanePredictor",
     "SigRegLoss",
+    "SinkhornCrossPlanePredictor",
+    "SinkhornTokenRouter",
     "TpvViewLifter",
     "TransformerBlock",
     "VisionTransformer",

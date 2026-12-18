@@ -17,6 +17,7 @@ from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
 from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
 from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
 from holo_plane_jepa.training.tensorboard_logger import TensorBoardExperimentLogger
+from holo_plane_jepa.training.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
 
 
 class PlaneCollapseEvaluator:
@@ -151,6 +152,14 @@ class PlaneCollapseEvaluator:
             if layer_sched is not None:
                 layer_sched.apply_online(step=step, model=model)
 
+            step_num = step + 1
+            should_log_visuals = (
+                tb_logger is not None
+                and (step_num % visual_log_every == 0 or step == 0 or step_num == jepa_steps)
+            )
+            if should_log_visuals:
+                RepresentationVisualizer.set_attention_capture(model, True)
+
             optimizer.zero_grad(set_to_none=True)
             out = model(batch["images"])
             out["loss"].backward()
@@ -175,7 +184,7 @@ class PlaneCollapseEvaluator:
                             step_scalars[f"router/{full_key}"] = float(out[full_key].detach().item())
                 tb_logger.log_scalars(step=step_num, metrics=step_scalars)
 
-                if step_num % visual_log_every == 0 or step == 0 or step_num == jepa_steps:
+                if should_log_visuals:
                     if "lifted_planes" in out and "target_indices" in out:
                         pred_map = {p: out[f"pred_{p}"] for p in ("hw", "dh", "wd")}
                         tgt_map = {p: out[f"target_{p}"] for p in ("hw", "dh", "wd")}
@@ -199,6 +208,7 @@ class PlaneCollapseEvaluator:
                         tb_logger.log_image(
                             "visuals/target_vs_predicted_pca",
                             RepresentationVisualizer.build_target_vs_predicted_panel(
+                                images=batch["images"],
                                 target_planes=tgt_map,
                                 pred_planes=pred_map,
                                 target_indices=out["target_indices"],
@@ -225,6 +235,139 @@ class PlaneCollapseEvaluator:
                                 metadata=emb_labels,
                                 step=step_num,
                             )
+
+                    vit_attn = getattr(model.backbone.blocks[-1].attn, "last_attn_weights", None)
+                    if vit_attn is not None:
+                        tb_logger.log_image(
+                            "visuals/vit_attention_overlay",
+                            RepresentationVisualizer.build_vit_attention_overlay_panel(
+                                images=batch["images"],
+                                vit_attn=vit_attn,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "visuals/vit_attention_heads_raw",
+                            RepresentationVisualizer.build_vit_attention_heads_raw_panel(
+                                images=batch["images"],
+                                vit_attn=vit_attn,
+                            ),
+                            step=step_num,
+                        )
+
+                    tpv_self_attn = getattr(model.view_lifter.self_attns[-1], "last_attn_weights", None)
+                    tpv_cross_attn = getattr(model.view_lifter.cross_attns[-1], "last_attn_weights", None)
+                    if tpv_self_attn is not None and tpv_cross_attn is not None:
+                        tb_logger.log_image(
+                            "visuals/tpv_plane_attention",
+                            RepresentationVisualizer.build_tpv_plane_attention_panel(
+                                images=batch["images"],
+                                self_attn=tpv_self_attn,
+                                cross_attn=tpv_cross_attn,
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+
+                    pred_attns: dict[str, torch.Tensor] = {}
+                    for plane in ("hw", "dh", "wd"):
+                        pred_mod = getattr(model, f"predictor_{plane}")
+                        if hasattr(pred_mod, "blocks"):
+                            w = getattr(pred_mod.blocks[-1].attn, "last_attn_weights", None)
+                        elif hasattr(pred_mod, "mode_predictors"):
+                            w = getattr(pred_mod.mode_predictors[0].blocks[-1].attn, "last_attn_weights", None)
+                        else:
+                            w = None
+                        if w is not None:
+                            pred_attns[plane] = w
+                    if len(pred_attns) == 3 and "target_indices" in out:
+                        tb_logger.log_image(
+                            "visuals/predictor_tpv_attention",
+                            RepresentationVisualizer.build_predictor_attention_panel(
+                                images=batch["images"],
+                                pred_attns=pred_attns,
+                                target_indices=out["target_indices"],
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                    RepresentationVisualizer.set_attention_capture(model, False)
+
+                    if "lifted_planes" in out:
+                        lifted = out["lifted_planes"]
+                        tb_logger.log_scalars(
+                            step=step_num,
+                            metrics=TpvDiagnosticsVisualizer.compute_tpv_diagnostics(
+                                planes=lifted,
+                                plane_shapes=plane_shapes,
+                            ),
+                        )
+                        tb_logger.log_image(
+                            "diag/joint_vs_per_plane_pca",
+                            TpvDiagnosticsVisualizer.build_joint_vs_per_plane_pca(
+                                planes=lifted,
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "diag/l2_norm_and_query_cos",
+                            TpvDiagnosticsVisualizer.build_l2_norm_and_query_cos_panel(
+                                planes=lifted,
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "diag/kmeans_clusters",
+                            TpvDiagnosticsVisualizer.build_kmeans_panel(
+                                planes=lifted,
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "diag/volumetric_z_slices",
+                            TpvDiagnosticsVisualizer.build_volumetric_z_slices_panel(
+                                planes=lifted,
+                                plane_shapes=plane_shapes,
+                            ),
+                            step=step_num,
+                        )
+                        tb_logger.log_image(
+                            "diag/svd_spectrum",
+                            TpvDiagnosticsVisualizer.build_svd_spectrum_panel(planes=lifted),
+                            step=step_num,
+                        )
+                        if hasattr(model.view_lifter, "_project_to_cameras"):
+                            tb_logger.log_image(
+                                "diag/ica_ref_points",
+                                TpvDiagnosticsVisualizer.build_ica_ref_points_panel(
+                                    images=batch["images"],
+                                    view_lifter=model.view_lifter,
+                                    planes=lifted,
+                                ),
+                                step=step_num,
+                            )
+                        if tpv_self_attn is not None:
+                            tb_logger.log_image(
+                                "diag/cvha_cross_plane_affinity",
+                                TpvDiagnosticsVisualizer.build_cvha_cross_plane_affinity(
+                                    self_attn=tpv_self_attn,
+                                    planes=lifted,
+                                    plane_shapes=plane_shapes,
+                                ),
+                                step=step_num,
+                            )
+                        if "target_indices" in out:
+                            sim_panel, sim_metrics = TpvDiagnosticsVisualizer.build_batch_similarity_and_cos_err(
+                                pred_planes=pred_map,
+                                target_planes=tgt_map,
+                                target_indices=out["target_indices"],
+                                plane_shapes=plane_shapes,
+                            )
+                            tb_logger.log_scalars(step=step_num, metrics=sim_metrics)
+                            tb_logger.log_image("diag/batch_sim_and_cos_err", sim_panel, step=step_num)
 
                 if step_num % param_log_every == 0 or step == 0 or step_num == jepa_steps:
                     tb_logger.log_all_parameters(step=step_num, model=model, include_histograms=True)
@@ -280,6 +423,18 @@ class PlaneCollapseEvaluator:
         r2_hw = report["r2_hw"]
         r2_dh = report["r2_dh"]
         r2_wd = report["r2_wd"]
+        all_train_feats = torch.cat([train_planes[p] for p in ("hw", "dh", "wd")], dim=1)
+        all_val_feats = torch.cat([val_planes[p] for p in ("hw", "dh", "wd")], dim=1)
+        mse_all, r2_all = self._fit_and_eval_probe(
+            train_feats=all_train_feats,
+            train_targets=train_ds.coords.flatten(1, 2),
+            val_feats=all_val_feats,
+            val_targets=val_ds.coords.flatten(1, 2),
+            steps=probe_steps,
+            lr=probe_lr,
+        )
+        report["mse_all_3d"] = mse_all
+        report["r2_all_3d"] = r2_all
         min_std = min(report["std_hw"], report["std_dh"], report["std_wd"])
         asymmetric_drop = (r2_hw - min(r2_dh, r2_wd)) > 0.35
         vertical_failed = (r2_hw > 0.5) and (r2_dh < 0.25 or r2_wd < 0.25)

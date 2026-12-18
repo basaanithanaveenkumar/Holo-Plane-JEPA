@@ -109,19 +109,12 @@ class RepresentationVisualizer:
         return torch.stack([r, g, b], dim=0)  # (3, H, W)
 
     @classmethod
-    def build_original_vs_lifted_panel(
-        cls,
-        images: torch.Tensor,
-        lifted_planes: dict[str, torch.Tensor],
-        plane_shapes: dict[str, tuple[int, int]],
-        tile_size: int = 96,
-    ) -> torch.Tensor:
-        """Build a 2x3 comparison image: Row 1 = Original Cameras, Row 2 = Lifted TPV PCA-RGB."""
+    def _get_camera_tiles(cls, images: torch.Tensor, tile_size: int, num_cams: int = 3) -> list[torch.Tensor]:
+        """Extract normalized ``(3, tile_size, tile_size)`` reference camera tiles for sample 0."""
         sample_imgs = images[0].detach().float().cpu()  # (N_cam, C, H, W)
         n_cam = sample_imgs.shape[0]
-
-        cam_tiles: list[torch.Tensor] = []
-        for idx in range(3):
+        tiles: list[torch.Tensor] = []
+        for idx in range(num_cams):
             if idx < n_cam:
                 img = sample_imgs[idx]
                 if img.shape[0] == 1:
@@ -131,9 +124,46 @@ class RepresentationVisualizer:
                 lo, hi = float(img.min()), float(img.max())
                 if lo < 0.0 or hi > 1.0:
                     img = (img - lo) / max(hi - lo, 1e-6)
-                cam_tiles.append(cls._resize_tile(img, tile_size, mode="bilinear"))
+                tiles.append(cls._resize_tile(img, tile_size, mode="bilinear"))
             else:
-                cam_tiles.append(torch.full((3, tile_size, tile_size), 0.1))
+                tiles.append(torch.full((3, tile_size, tile_size), 0.1))
+        return tiles
+
+    @staticmethod
+    def _pack_grid(rows: list[list[torch.Tensor]], gap: int = 4) -> torch.Tensor:
+        """Assemble a list of tile rows into one image with crisp dark gaps separating planes."""
+        packed_rows: list[torch.Tensor] = []
+        for row in rows:
+            if not row:
+                continue
+            h_t = row[0].shape[1]
+            v_sep = torch.full((3, h_t, gap), 0.04)
+            parts: list[torch.Tensor] = []
+            for idx, tile in enumerate(row):
+                if idx > 0:
+                    parts.append(v_sep)
+                parts.append(tile)
+            packed_rows.append(torch.cat(parts, dim=2))
+
+        w_total = packed_rows[0].shape[2]
+        h_sep = torch.full((3, gap, w_total), 0.04)
+        out_parts: list[torch.Tensor] = []
+        for idx, r_tensor in enumerate(packed_rows):
+            if idx > 0:
+                out_parts.append(h_sep)
+            out_parts.append(r_tensor)
+        return torch.cat(out_parts, dim=1)
+
+    @classmethod
+    def build_original_vs_lifted_panel(
+        cls,
+        images: torch.Tensor,
+        lifted_planes: dict[str, torch.Tensor],
+        plane_shapes: dict[str, tuple[int, int]],
+        tile_size: int = 96,
+    ) -> torch.Tensor:
+        """Build a 2x3 comparison image: Row 1 = Reference Cameras, Row 2 = Lifted TPV PCA-RGB."""
+        cam_tiles = cls._get_camera_tiles(images, tile_size, num_cams=3)
 
         lifted_tiles: list[torch.Tensor] = []
         for plane in cls.PLANE_ORDER:
@@ -144,20 +174,20 @@ class RepresentationVisualizer:
             grid = rgb_tokens.reshape(h_p, w_p, 3).permute(2, 0, 1)  # (3, H_p, W_p)
             lifted_tiles.append(cls._resize_tile(grid, tile_size, mode="nearest"))
 
-        row1 = torch.cat(cam_tiles, dim=2)  # (3, tile_size, 3 * tile_size)
-        row2 = torch.cat(lifted_tiles, dim=2)  # (3, tile_size, 3 * tile_size)
-        return torch.cat([row1, row2], dim=1)  # (3, 2 * tile_size, 3 * tile_size)
+        return cls._pack_grid([cam_tiles, lifted_tiles])
 
     @classmethod
     def build_target_vs_predicted_panel(
         cls,
+        images: torch.Tensor,
         target_planes: dict[str, torch.Tensor],
         pred_planes: dict[str, torch.Tensor],
         target_indices: dict[str, torch.Tensor],
         plane_shapes: dict[str, tuple[int, int]],
         tile_size: int = 96,
     ) -> torch.Tensor:
-        """Build a 3x3 panel: Row 1 = Target PCA, Row 2 = Predicted PCA, Row 3 = |Pred - Target|."""
+        """Build 4x3 panel: Ref Cams, Target PCA, Predicted PCA, |Pred - Target| across HW/DH/WD."""
+        cam_tiles = cls._get_camera_tiles(images, tile_size, num_cams=3)
         tgt_tiles: list[torch.Tensor] = []
         pred_tiles: list[torch.Tensor] = []
         err_tiles: list[torch.Tensor] = []
@@ -194,10 +224,7 @@ class RepresentationVisualizer:
             pred_tiles.append(cls._resize_tile(pred_canvas.reshape(h_p, w_p, 3).permute(2, 0, 1), tile_size))
             err_tiles.append(cls._resize_tile(cls._heatmap_rgb(err_canvas.reshape(h_p, w_p)), tile_size))
 
-        return torch.cat(
-            [torch.cat(tgt_tiles, dim=2), torch.cat(pred_tiles, dim=2), torch.cat(err_tiles, dim=2)],
-            dim=1,
-        )  # (3, 3 * tile_size, 3 * tile_size)
+        return cls._pack_grid([cam_tiles, tgt_tiles, pred_tiles, err_tiles])
 
     @classmethod
     def compute_representation_metrics(
@@ -225,3 +252,187 @@ class RepresentationVisualizer:
             metrics[f"repr/pred_tgt_cos_{plane}"] = float(cos)
             metrics[f"repr/pred_tgt_l2_{plane}"] = float(l2)
         return metrics
+
+    @staticmethod
+    def set_attention_capture(model: torch.nn.Module, enabled: bool) -> None:
+        """Enable or disable attention-weight capture on all attention modules."""
+        for module in model.modules():
+            if hasattr(module, "capture_attn"):
+                module.capture_attn = enabled
+                if not enabled and hasattr(module, "last_attn_weights"):
+                    module.last_attn_weights = None
+
+    @classmethod
+    def _viridis_rgb(cls, map_2d: torch.Tensor) -> torch.Tensor:
+        """Map normalized ``(H, W)`` values in ``[0, 1]`` to a high-contrast DINO-like plasma/viridis RGB."""
+        v = torch.clamp(map_2d, 0.0, 1.0)
+        r = torch.clamp(1.6 * v - 0.35, 0.0, 1.0)
+        g = torch.clamp(1.3 * v.pow(1.4), 0.0, 1.0)
+        b = torch.clamp(0.55 - 0.4 * v + 0.6 * (1.0 - (v - 0.35).abs() * 2.5), 0.0, 1.0)
+        return torch.stack([r, g, b], dim=0)  # (3, H, W)
+
+    @classmethod
+    def _overlay_heatmap(cls, img: torch.Tensor, attn_2d: torch.Tensor, tile_size: int) -> torch.Tensor:
+        """Upsample a 2D attention map and blend it over a ``(3, H, W)`` image."""
+        normed = attn_2d.detach().float().cpu()
+        lo, hi = float(normed.min()), float(normed.max())
+        normed = ((normed - lo) / max(hi - lo, 1e-6)).pow(0.75)
+        heat = F.interpolate(
+            normed.unsqueeze(0).unsqueeze(0),
+            size=(tile_size, tile_size),
+            mode="bicubic",
+            align_corners=False,
+        ).squeeze(0).squeeze(0)  # (tile_size, tile_size)
+        heat = torch.clamp(heat, 0.0, 1.0)
+        heat_rgb = cls._viridis_rgb(heat)  # (3, tile_size, tile_size)
+        base_rgb = F.interpolate(
+            img.unsqueeze(0).float().cpu(),
+            size=(tile_size, tile_size),
+            mode="bilinear",
+            align_corners=False,
+        ).squeeze(0)  # (3, tile_size, tile_size)
+        # Weight foreground attention strongly (DINO-style highlight) while keeping context visible.
+        alpha = (0.25 + 0.65 * heat).unsqueeze(0)
+        blended = torch.clamp((1.0 - alpha) * base_rgb + alpha * heat_rgb, 0.0, 1.0)
+        return cls._resize_tile(blended, tile_size, mode="bilinear")
+
+    @classmethod
+    def build_vit_attention_overlay_panel(
+        cls,
+        images: torch.Tensor,
+        vit_attn: torch.Tensor,
+        tile_size: int = 96,
+        max_heads: int = 8,
+    ) -> torch.Tensor:
+        """Build ViT backbone attention grid: [Ref Cam, Mean, Head 0..K-1] overlaid on image."""
+        sample_imgs = images[0].detach().float().cpu()  # (N_cam, C, H, W)
+        n_cam = min(3, sample_imgs.shape[0])
+        cam_attn = vit_attn[:n_cam].detach().float().cpu()  # (N_cam, H_heads, N_img, N_img)
+        n_img = cam_attn.shape[-1]
+        g_h = math.isqrt(n_img)
+        g_w = n_img // g_h
+        center_q = n_img // 2
+        n_heads = min(max_heads, cam_attn.shape[1])
+
+        rows: list[list[torch.Tensor]] = []
+        for c_idx in range(n_cam):
+            img = sample_imgs[c_idx]
+            if img.shape[0] == 1:
+                img = img.expand(3, -1, -1)
+            elif img.shape[0] > 3:
+                img = img[:3]
+            lo, hi = float(img.min()), float(img.max())
+            if lo < 0.0 or hi > 1.0:
+                img = (img - lo) / max(hi - lo, 1e-6)
+
+            orig_tile = cls._resize_tile(img, tile_size, mode="bilinear")
+            head_maps = cam_attn[c_idx, :, center_q, :].reshape(-1, g_h, g_w)  # (H_heads, G_h, G_w)
+            tiles = [orig_tile, cls._overlay_heatmap(img, head_maps.mean(dim=0), tile_size)]
+            for h_idx in range(n_heads):
+                tiles.append(cls._overlay_heatmap(img, head_maps[h_idx], tile_size))
+            rows.append(tiles)
+
+        return cls._pack_grid(rows)
+
+    @classmethod
+    def build_vit_attention_heads_raw_panel(
+        cls,
+        images: torch.Tensor,
+        vit_attn: torch.Tensor,
+        tile_size: int = 96,
+        max_heads: int = 8,
+    ) -> torch.Tensor:
+        """Build ViT raw head maps with reference camera image as Column 0: [Ref Cam, Head 0..K-1]."""
+        cam_tiles = cls._get_camera_tiles(images, tile_size, num_cams=3)
+        cam_attn = vit_attn[:3].detach().float().cpu()  # (N_cam, H_heads, N_img, N_img)
+        n_cam = cam_attn.shape[0]
+        n_img = cam_attn.shape[-1]
+        g_h = math.isqrt(n_img)
+        g_w = n_img // g_h
+        center_q = n_img // 2
+        n_heads = min(max_heads, cam_attn.shape[1])
+
+        rows: list[list[torch.Tensor]] = []
+        for c_idx in range(n_cam):
+            head_maps = cam_attn[c_idx, :n_heads, center_q, :].reshape(n_heads, g_h, g_w)
+            tiles: list[torch.Tensor] = [cam_tiles[c_idx]]
+            for h_idx in range(n_heads):
+                hm = head_maps[h_idx]
+                hm_norm = (hm - hm.min()) / max(float((hm.max() - hm.min()).item()), 1e-6)
+                up = F.interpolate(
+                    hm_norm.unsqueeze(0).unsqueeze(0),
+                    size=(tile_size, tile_size),
+                    mode="bicubic",
+                    align_corners=False,
+                ).squeeze(0).squeeze(0)
+                tiles.append(cls._resize_tile(cls._viridis_rgb(up), tile_size, mode="bilinear"))
+            rows.append(tiles)
+        return cls._pack_grid(rows)
+
+    @classmethod
+    def build_tpv_plane_attention_panel(
+        cls,
+        images: torch.Tensor,
+        self_attn: torch.Tensor,
+        cross_attn: torch.Tensor,
+        plane_shapes: dict[str, tuple[int, int]],
+        tile_size: int = 96,
+    ) -> torch.Tensor:
+        """Build 3x3 TPV attention panel: Row 0 = Ref Cams, Row 1 = Self-Attn, Row 2 = Cross-Attn."""
+        cam_tiles = cls._get_camera_tiles(images, tile_size, num_cams=3)
+        counts = [plane_shapes[p][0] * plane_shapes[p][1] for p in cls.PLANE_ORDER]
+        self_salience = self_attn[0].detach().float().cpu().mean(dim=(0, 1))  # (N_tpv,)
+        cross_focus = cross_attn[0].detach().float().cpu().max(dim=-1).values.mean(dim=0)  # (N_tpv,)
+
+        self_splits = torch.split(self_salience, counts)
+        cross_splits = torch.split(cross_focus, counts)
+
+        row_self: list[torch.Tensor] = []
+        row_cross: list[torch.Tensor] = []
+        for idx, plane in enumerate(cls.PLANE_ORDER):
+            h_p, w_p = plane_shapes[plane]
+            s_map = self_splits[idx].reshape(h_p, w_p)
+            s_norm = (s_map - s_map.min()) / max(float((s_map.max() - s_map.min()).item()), 1e-6)
+            row_self.append(cls._resize_tile(cls._heatmap_rgb(s_norm), tile_size, mode="nearest"))
+
+            c_map = cross_splits[idx].reshape(h_p, w_p)
+            c_norm = (c_map - c_map.min()) / max(float((c_map.max() - c_map.min()).item()), 1e-6)
+            row_cross.append(cls._resize_tile(cls._heatmap_rgb(c_norm), tile_size, mode="nearest"))
+
+        return cls._pack_grid([cam_tiles, row_self, row_cross])
+
+    @classmethod
+    def build_predictor_attention_panel(
+        cls,
+        images: torch.Tensor,
+        pred_attns: dict[str, torch.Tensor],
+        target_indices: dict[str, torch.Tensor],
+        plane_shapes: dict[str, tuple[int, int]],
+        tile_size: int = 96,
+    ) -> torch.Tensor:
+        """Build 3x3 predictor TPV attention panel: Ref Cams, Spatial Target Attn, Token Matrix."""
+        cam_tiles = cls._get_camera_tiles(images, tile_size, num_cams=3)
+        row_spatial: list[torch.Tensor] = []
+        row_matrix: list[torch.Tensor] = []
+
+        for plane in cls.PLANE_ORDER:
+            h_p, w_p = plane_shapes[plane]
+            n_p = h_p * w_p
+            idx0 = target_indices[plane][0].detach().long().cpu()
+            n_tgt = idx0.numel()
+
+            attn0 = pred_attns[plane][0].detach().float().cpu().mean(dim=0)  # (N_seq, N_seq)
+            tgt_rows = attn0[-n_tgt:, :]  # (N_tgt, N_seq)
+            # Average incoming attention per target query from context + target tokens.
+            tgt_sal = tgt_rows[:, -n_tgt:].mean(dim=0)  # (N_tgt,)
+            tgt_sal = (tgt_sal - tgt_sal.min()) / max(float((tgt_sal.max() - tgt_sal.min()).item()), 1e-6)
+
+            canvas = torch.zeros(n_p)
+            canvas[idx0] = tgt_sal
+            row_spatial.append(cls._resize_tile(cls._heatmap_rgb(canvas.reshape(h_p, w_p)), tile_size))
+
+            mat_norm = (tgt_rows - tgt_rows.min()) / max(float((tgt_rows.max() - tgt_rows.min()).item()), 1e-6)
+            row_matrix.append(cls._resize_tile(cls._heatmap_rgb(mat_norm), tile_size, mode="bilinear"))
+
+        return cls._pack_grid([cam_tiles, row_spatial, row_matrix])
+

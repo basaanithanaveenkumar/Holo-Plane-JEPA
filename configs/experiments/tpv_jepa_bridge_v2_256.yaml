@@ -1,0 +1,44 @@
+_base_:
+  - ../base.yaml
+  - ../models/tpv_jepa_granular_256.yaml
+  - ../datasets/bridge_v2_streaming.yaml
+
+model:
+  use_ema: true
+  ema_momentum: 0.99
+  similarity_align_mode: soft_kl
+  similarity_temp: 0.1
+  align_weight: 1.0
+  balance_loss_weight: 0.0
+  matcher_mode: wta
+  wta_cfg:
+    type: RelaxedWtaLoss
+    epsilon: 0.05
+    beta: 1.0
+  sigreg_weight: 0.0
+  predictor:
+    type: SinkhornCrossPlanePredictor
+    num_modes: 4
+    max_tokens_per_plane: 144
+    context_dim: 256
+    predictor_dim: 128
+    depth: 2
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.0
+    temperature: 0.5
+    sinkhorn_iters: 5
+    blend_modes: false
+
+eval:
+  val_samples: 32
+  batch_size: 8
+  jepa_steps: 100
+  probe_steps: 100
+  jepa_lr: 2.0e-4
+  probe_lr: 5.0e-3
+  tensorboard:
+    enabled: true
+    log_dir: runs/bridge_v2_tpv_jepa_256
+    param_log_every: 25
+    visual_log_every: 10

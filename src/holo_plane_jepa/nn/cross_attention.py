@@ -32,6 +32,8 @@ class MultiHeadCrossAttention(nn.Module):
         self.attn_drop = nn.Dropout(dropout)
         self.out_linear = nn.Linear(embed_dim, embed_dim)
         self.proj_drop = nn.Dropout(dropout)
+        self.capture_attn: bool = False
+        self.last_attn_weights: torch.Tensor | None = None
 
     def forward(
         self,
@@ -60,6 +62,8 @@ class MultiHeadCrossAttention(nn.Module):
         if attn_bias is not None:
             weights = weights + attn_bias  # broadcast (1/B, 1/H, N_q, N_m)
         weights = weights.softmax(dim=-1)  # (B, H, N_q, N_m)
+        if self.capture_attn:
+            self.last_attn_weights = weights.detach()
         weights = self.attn_drop(weights)  # (B, H, N_q, N_m)
 
         # 3. Aggregate memory values into each query and merge attention heads.

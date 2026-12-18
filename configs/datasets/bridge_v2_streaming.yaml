@@ -1,0 +1,13 @@
+dataset:
+  type: BridgeV2StreamingDataset
+  repo_id: lerobot/bridge_v2
+  split: train
+  camera_keys:
+    - observation.images.image_0
+    - observation.images.image_1
+    - observation.images.image_2
+  state_key: observation.state
+  num_samples: 128
+  img_size: 64
+  seed: 42
+  shuffle_buffer: 256

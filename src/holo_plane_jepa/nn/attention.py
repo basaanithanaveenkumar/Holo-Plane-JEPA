@@ -33,6 +33,8 @@ class MultiHeadSelfAttention(nn.Module):
         self.attn_drop = nn.Dropout(dropout)
         self.out_linear = nn.Linear(embed_dim, embed_dim)
         self.proj_drop = nn.Dropout(dropout)
+        self.capture_attn: bool = False
+        self.last_attn_weights: torch.Tensor | None = None
 
     def forward(
         self,
@@ -57,6 +59,8 @@ class MultiHeadSelfAttention(nn.Module):
         weights = q @ key.transpose(-2, -1)  # (B, H, N, N)
         weights = weights * self.scale  # (B, H, N, N)
         weights = weights.softmax(dim=-1)  # (B, H, N, N)
+        if self.capture_attn:
+            self.last_attn_weights = weights.detach()
         weights = self.attn_drop(weights)  # (B, H, N, N)
 
         # 3. Mix values with attention weights and merge heads back to (B, N, D).

@@ -23,8 +23,8 @@ model:
   plane_drop_min: 1
   plane_drop_max: 2
   plane_drop_weights: [0.5, 0.25, 0.25]
-  use_ema: false
-  ema_momentum: 0.996
+  use_ema: true
+  ema_momentum: 0.99
   similarity_align_mode: soft_kl
   similarity_temp: 0.1
   align_weight: 1.0

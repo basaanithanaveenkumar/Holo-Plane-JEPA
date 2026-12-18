@@ -9,14 +9,13 @@ device: cpu
 log_level: INFO
 
 dataset:
-  type: BouncingBalls3DDataset
+  type: DroidStreamingDataset
+  repo_id: lerobot/droid_1.0.1
+  split: train
   num_samples: 256
-  num_objects: 2
   img_size: 96
-  box_half_extent: 0.55
-  min_radius: 0.16
-  max_radius: 0.24
   seed: 42
+  shuffle_buffer: 512
 
 model:
   type: TriPlaneJepaModel
@@ -25,8 +24,8 @@ model:
   plane_drop_min: 1
   plane_drop_max: 2
   plane_drop_weights: [0.5, 0.25, 0.25]
-  use_ema: false
-  ema_momentum: 0.996
+  use_ema: true
+  ema_momentum: 0.99
   similarity_align_mode: soft_kl
   similarity_temp: 0.1
   align_weight: 1.0

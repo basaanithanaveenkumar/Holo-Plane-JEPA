@@ -1,0 +1,13 @@
+dataset:
+  type: DroidStreamingDataset
+  repo_id: lerobot/droid_1.0.1
+  split: train
+  camera_keys:
+    - observation.images.exterior_1_left
+    - observation.images.exterior_2_left
+    - observation.images.wrist_left
+  state_key: observation.state
+  num_samples: 128
+  img_size: 64
+  seed: 42
+  shuffle_buffer: 256

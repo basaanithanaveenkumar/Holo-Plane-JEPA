@@ -18,6 +18,7 @@ from holo_plane_jepa.nn.sigreg_loss import SigRegLoss
 from holo_plane_jepa.nn.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
 from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
 from holo_plane_jepa.nn.tpv_lifter import TpvViewLifter
+from holo_plane_jepa.nn.tpv_temporal_attention import TpvTemporalSelfAttention
 from holo_plane_jepa.nn.transformer_block import TransformerBlock
 from holo_plane_jepa.nn.vit import VisionTransformer
 
@@ -39,6 +40,7 @@ __all__ = [
     "SigRegLoss",
     "SinkhornCrossPlanePredictor",
     "SinkhornTokenRouter",
+    "TpvTemporalSelfAttention",
     "TpvViewLifter",
     "TransformerBlock",
     "VisionTransformer",

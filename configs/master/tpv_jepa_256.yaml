@@ -5,7 +5,7 @@
 #   - Predictor: RouterCrossPlanePredictor (4 modes, 256->192->256, WTA)
 # ============================================================
 seed: 42
-device: cpu
+device: mps
 log_level: INFO
 
 dataset:
@@ -13,7 +13,7 @@ dataset:
   repo_id: lerobot/droid_1.0.1
   split: train
   num_samples: 256
-  img_size: 96
+  img_size: 224
   seed: 42
   shuffle_buffer: 512
 
@@ -78,7 +78,7 @@ model:
 eval:
   optimizer: muon
   val_samples: 64
-  batch_size: 16
+  batch_size: 8
   jepa_steps: 400
   probe_steps: 200
   jepa_lr: 2.0e-4

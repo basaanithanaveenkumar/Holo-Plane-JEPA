@@ -17,3 +17,4 @@ Per-topic writeups explaining each Physical AI milestone from first principles, 
 13. [013 — Controlled Test: Random Layer Freezing Without Collapse Tricks Slows Collapse, Does Not Stop It](./013_layer_freeze_no_tricks_control.md)
 14. [014 — Adding Calibrated 3D-to-2D Lifting + Layer Freezing Without Regularizers](./014_calibrated_lifting_layer_freeze.md)
 15. [015 — Default `MuonAdamWOptimizer`, Per-Parameter TensorBoard Telemetry & 10,000-Step Study](./015_muon_10k_tensorboard.md)
+16. [016 — Video Holo-JEPA: Combining BEVFormer Temporal Self-Attention with V-JEPA Future Prediction](./016_video_holo_jepa_temporal_tpv.md)

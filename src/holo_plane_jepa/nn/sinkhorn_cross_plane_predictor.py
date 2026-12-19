@@ -25,6 +25,7 @@ class SinkhornCrossPlanePredictor(nn.Module):
         temperature: float = 0.5,
         sinkhorn_iters: int = 5,
         blend_modes: bool = False,
+        max_frames: int = 16,
     ) -> None:
         super().__init__()
         self.num_modes = num_modes
@@ -35,6 +36,7 @@ class SinkhornCrossPlanePredictor(nn.Module):
         self.input_proj = nn.Linear(context_dim, predictor_dim)
         self.mask_token = nn.Parameter(torch.zeros(1, 1, predictor_dim))
         self.plane_embed = nn.Embedding(3, predictor_dim)
+        self.temporal_embed = nn.Embedding(max_frames, predictor_dim)
         self.pos_embed = nn.Parameter(torch.zeros(1, max_tokens_per_plane, predictor_dim))
         nn.init.trunc_normal_(self.mask_token, std=0.02)
         nn.init.trunc_normal_(self.pos_embed, std=0.02)
@@ -70,25 +72,31 @@ class SinkhornCrossPlanePredictor(nn.Module):
         target_plane_id: int,
         target_pos_ids: torch.Tensor,
         return_details: bool = False,
+        context_time_ids: torch.Tensor | None = None,
+        target_time_ids: torch.Tensor | None = None,
     ) -> torch.Tensor | dict[str, torch.Tensor]:
         """Predict M candidate TPV embeddings ``(B, M, N_tgt, D)`` and per-token probs ``(B, N_tgt, M)``."""
         b, n_ctx, _ = context_tokens.shape  # (B, N_ctx, D_ctx)
         n_tgt = target_pos_ids.shape[1]  # scalar N_tgt
 
-        # 1. Project visible cross-plane tokens and tag with plane ID + spatial position.
+        # 1. Project visible cross-plane tokens and tag with plane ID + spatial position (+ optional time).
         ctx = self.input_proj(context_tokens)  # (B, N_ctx, D_pred)
         ctx_plane = self.plane_embed(context_plane_ids)  # (B, N_ctx, D_pred)
         pos_batch = self.pos_embed.expand(b, -1, -1)  # (B, N_max, D_pred)
         ctx_pos_idx = context_pos_ids.unsqueeze(-1).expand(-1, -1, self.predictor_dim)  # (B, N_ctx, D_pred)
         ctx_pos = torch.gather(pos_batch, dim=1, index=ctx_pos_idx)  # (B, N_ctx, D_pred)
         ctx = ctx + ctx_plane + ctx_pos  # (B, N_ctx, D_pred)
+        if context_time_ids is not None:
+            ctx = ctx + self.temporal_embed(context_time_ids)  # (B, N_ctx, D_pred)
 
-        # 2. Build masked target queries tagged with target plane ID + spatial position.
+        # 2. Build masked target queries tagged with target plane ID + spatial position (+ optional time).
         tgt_plane_ids = torch.full((b, n_tgt), target_plane_id, dtype=torch.long, device=context_tokens.device)  # (B, N_tgt)
         tgt_plane = self.plane_embed(tgt_plane_ids)  # (B, N_tgt, D_pred)
         tgt_pos_idx = target_pos_ids.unsqueeze(-1).expand(-1, -1, self.predictor_dim)  # (B, N_tgt, D_pred)
         tgt_pos = torch.gather(pos_batch, dim=1, index=tgt_pos_idx)  # (B, N_tgt, D_pred)
         tgt_queries = self.mask_token.expand(b, n_tgt, -1) + tgt_plane + tgt_pos  # (B, N_tgt, D_pred)
+        if target_time_ids is not None:
+            tgt_queries = tgt_queries + self.temporal_embed(target_time_ids)  # (B, N_tgt, D_pred)
 
         # 3. Run shared cross-plane Transformer trunk over [ctx, tgt_queries].
         seq = torch.cat([ctx, tgt_queries], dim=1)  # (B, N_ctx + N_tgt, D_pred)

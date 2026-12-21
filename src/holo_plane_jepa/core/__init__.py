@@ -9,6 +9,8 @@ from holo_plane_jepa.core.base import (
 )
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.config_loader import ConfigLoader
+from holo_plane_jepa.core.graph_builder import ConfigGraphModel
+from holo_plane_jepa.core.graph_checkpoint_mapper import GraphCheckpointMapper
 from holo_plane_jepa.core.registries import (
     BLOCKS,
     DATASETS,
@@ -24,7 +26,12 @@ from holo_plane_jepa.core.registries import (
     VISUALIZERS,
 )
 from holo_plane_jepa.core.registry import Registry
-from holo_plane_jepa.core.schemas import ExperimentConfig, LoggingConfig, StrictModel
+from holo_plane_jepa.core.schemas import (
+    ExperimentConfig,
+    LoggingConfig,
+    NodeGraphConfig,
+    StrictModel,
+)
 
 __all__ = [
     "BLOCKS",
@@ -44,9 +51,12 @@ __all__ = [
     "BaseMetric",
     "BaseProcessor",
     "BaseVisualizer",
+    "ConfigGraphModel",
     "ConfigLoader",
     "ExperimentConfig",
+    "GraphCheckpointMapper",
     "LoggingConfig",
+    "NodeGraphConfig",
     "Registry",
     "StrictModel",
     "build_from_cfg",

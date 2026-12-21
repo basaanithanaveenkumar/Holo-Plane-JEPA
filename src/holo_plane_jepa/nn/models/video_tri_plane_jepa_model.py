@@ -45,6 +45,8 @@ class VideoTriPlaneJepaModel(nn.Module):
         super().__init__()
         if context_frames <= 0:
             raise ValueError(f"context_frames must be positive, got {context_frames}.")
+        if not 0.0 <= ema_momentum <= 1.0:
+            raise ValueError(f"ema_momentum must be in [0, 1], got {ema_momentum}.")
         if matcher_mode not in self.VALID_MATCHER_MODES:
             raise ValueError(f"Invalid matcher_mode: {matcher_mode!r}.")
 

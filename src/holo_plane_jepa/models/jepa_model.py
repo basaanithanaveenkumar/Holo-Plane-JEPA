@@ -7,8 +7,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import BACKBONES, MODELS, PREDICTORS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import BLOCKS, MODELS, BLOCKS
 
 
 @MODELS.register_module()
@@ -31,13 +31,13 @@ class JepaModel(nn.Module):
         self.mask_ratio = mask_ratio
         self.ema_momentum = ema_momentum
 
-        self.context_encoder = build_from_cfg(backbone, BACKBONES)
+        self.context_encoder = build_from_cfg(backbone, BLOCKS)
         self.target_encoder = deepcopy(self.context_encoder)
         for param in self.target_encoder.parameters():
             param.requires_grad_(False)
         self.target_encoder.eval()
 
-        self.predictor = build_from_cfg(predictor, PREDICTORS)
+        self.predictor = build_from_cfg(predictor, BLOCKS)
 
     def _sample_mask_indices(
         self,

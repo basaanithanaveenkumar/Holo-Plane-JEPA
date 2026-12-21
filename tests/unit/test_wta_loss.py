@@ -3,10 +3,10 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.nn.relaxed_wta_loss import RelaxedWtaLoss
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import LOSSES, MODELS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import LOSSES, MODELS
 
 
 def test_relaxed_wta_loss_value_and_gradient_routing() -> None:

@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.nn.tpv_temporal_attention import TpvTemporalSelfAttention
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import DATASETS, MODELS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import DATASETS, MODELS
 
 
 def test_tpv_temporal_self_attention_sequence_and_single_step() -> None:

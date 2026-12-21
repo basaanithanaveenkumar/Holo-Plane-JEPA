@@ -6,10 +6,10 @@ import numpy as np
 from PIL import Image
 import torch
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.datasets.bridge_v2_streaming import BridgeV2StreamingDataset
 from holo_plane_jepa.datasets.droid_streaming import DroidStreamingDataset
-from holo_plane_jepa.registries.instances import DATASETS
+from holo_plane_jepa.core.registries import DATASETS
 
 
 def _pil_img(val: int) -> Image.Image:

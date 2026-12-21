@@ -2,9 +2,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import MODELS
+from holo_plane_jepa.core.config_loader import ConfigLoader
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import MODELS
 
 
 @pytest.mark.parametrize("align_mode", ["soft_kl", "top1_mse"])

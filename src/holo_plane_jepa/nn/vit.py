@@ -5,10 +5,10 @@ import torch.nn as nn
 
 from holo_plane_jepa.nn.patch_embed import PatchEmbed
 from holo_plane_jepa.nn.transformer_block import TransformerBlock
-from holo_plane_jepa.registries.instances import BACKBONES
+from holo_plane_jepa.core.registries import BLOCKS
 
 
-@BACKBONES.register_module()
+@BLOCKS.register()
 class VisionTransformer(nn.Module):
     """Vision Transformer supporting full-image and masked-context encoding."""
 

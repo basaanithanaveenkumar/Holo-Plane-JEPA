@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from holo_plane_jepa.datasets.base_hf_robotics_stream import BaseHfRoboticsStreamingDataset
-from holo_plane_jepa.registries.instances import DATASETS
+from holo_plane_jepa.core.registries import DATASETS
 
 
 @DATASETS.register_module()

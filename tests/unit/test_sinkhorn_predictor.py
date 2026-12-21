@@ -4,11 +4,11 @@ from pathlib import Path
 
 import torch
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.nn.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
 from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import MODELS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import MODELS
 
 
 def test_sinkhorn_token_router_balances_modes_even_with_skewed_bias() -> None:

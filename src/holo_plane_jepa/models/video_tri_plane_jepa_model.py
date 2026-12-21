@@ -9,8 +9,8 @@ import torch.nn.functional as F
 
 from holo_plane_jepa.nn.plane_dropout import PlaneDropout
 from holo_plane_jepa.nn.tpv_temporal_attention import TpvTemporalSelfAttention
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import BACKBONES, LOSSES, MODELS, PREDICTORS, VIEW_LIFTERS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import BLOCKS, LOSSES, MODELS, BLOCKS, BLOCKS
 
 
 @MODELS.register_module()
@@ -54,8 +54,8 @@ class VideoTriPlaneJepaModel(nn.Module):
         self.align_weight = align_weight
         self.matcher_mode = matcher_mode
 
-        self.backbone = build_from_cfg(backbone, BACKBONES)
-        self.view_lifter = build_from_cfg(view_lifter, VIEW_LIFTERS)
+        self.backbone = build_from_cfg(backbone, BLOCKS)
+        self.view_lifter = build_from_cfg(view_lifter, BLOCKS)
         d = self.backbone.embed_dim
 
         # BEVFormer-style Temporal Self-Attention specialized per TPV plane (HW, DH, WD).
@@ -71,9 +71,9 @@ class VideoTriPlaneJepaModel(nn.Module):
             plane_probs=tuple(plane_drop_weights),
         )
 
-        self.predictor_hw = build_from_cfg(predictor, PREDICTORS)
-        self.predictor_dh = build_from_cfg(predictor, PREDICTORS)
-        self.predictor_wd = build_from_cfg(predictor, PREDICTORS)
+        self.predictor_hw = build_from_cfg(predictor, BLOCKS)
+        self.predictor_dh = build_from_cfg(predictor, BLOCKS)
+        self.predictor_wd = build_from_cfg(predictor, BLOCKS)
 
         if matcher_mode == "wta":
             self.wta_loss = build_from_cfg(wta_cfg or {"type": "RelaxedWtaLoss", "epsilon": 0.05, "beta": 1.0}, LOSSES)

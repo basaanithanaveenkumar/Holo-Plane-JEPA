@@ -1,0 +1,16 @@
+{
+  "generator": "BouncingBalls3DGenerator",
+  "version": "1.0",
+  "seed": 42,
+  "num_samples": 32,
+  "config": {
+    "num_samples": 32,
+    "num_objects": 2,
+    "img_size": 64,
+    "box_half_extent": 0.55,
+    "min_radius": 0.16,
+    "max_radius": 0.24,
+    "focal_length": 1.6,
+    "seed": 42
+  }
+}

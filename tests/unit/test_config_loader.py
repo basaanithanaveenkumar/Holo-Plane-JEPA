@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
 
-from holo_plane_jepa.config.config_loader import ConfigLoader
+from holo_plane_jepa.core.config_loader import ConfigLoader
 
 
 def test_load_experiment_config_resolves_base_inheritance() -> None:

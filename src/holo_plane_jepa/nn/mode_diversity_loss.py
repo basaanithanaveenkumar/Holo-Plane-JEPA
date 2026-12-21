@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from holo_plane_jepa.registries.instances import LOSSES
+from holo_plane_jepa.core.registries import LOSSES
 
 
 @LOSSES.register_module()

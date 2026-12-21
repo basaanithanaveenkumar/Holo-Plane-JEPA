@@ -3,7 +3,7 @@
 import torch
 from torch.utils.data import Dataset
 
-from holo_plane_jepa.registries.instances import DATASETS
+from holo_plane_jepa.core.registries import DATASETS
 
 
 @DATASETS.register_module()

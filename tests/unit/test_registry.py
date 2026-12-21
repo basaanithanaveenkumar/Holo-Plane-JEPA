@@ -1,7 +1,7 @@
 import pytest
 
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.registry import Registry
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registry import Registry
 
 
 def test_registry_register_and_build() -> None:

@@ -1,0 +1,9 @@
+# Default Section 9.7 logging configuration (loguru + TensorBoard).
+console_level: INFO
+file_level: DEBUG
+rotation: "50 MB"
+enqueue: true
+diagnose: false
+scalar_log_every: 1
+visual_log_every: 50
+param_log_every: 500

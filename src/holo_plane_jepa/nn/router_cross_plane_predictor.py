@@ -5,10 +5,10 @@ import torch.nn as nn
 
 from holo_plane_jepa.nn.cross_plane_predictor import CrossPlanePredictor
 from holo_plane_jepa.nn.noise_best_k_router import NoiseBestKRouter
-from holo_plane_jepa.registries.instances import PREDICTORS
+from holo_plane_jepa.core.registries import BLOCKS
 
 
-@PREDICTORS.register_module()
+@BLOCKS.register()
 class RouterCrossPlanePredictor(nn.Module):
     """Predicts N candidate latent modes for one plane alongside NoiseBestKRouter scores."""
 

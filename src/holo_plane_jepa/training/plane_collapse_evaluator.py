@@ -11,12 +11,12 @@ import holo_plane_jepa.datasets  # noqa: F401
 import holo_plane_jepa.models  # noqa: F401
 import holo_plane_jepa.nn  # noqa: F401
 from holo_plane_jepa.nn.plane_probe import PlaneProbe
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import DATASETS, MODELS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import DATASETS, MODELS
 from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
 from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
 from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
-from holo_plane_jepa.training.tensorboard_logger import TensorBoardExperimentLogger
+from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
 from holo_plane_jepa.training.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
 
 

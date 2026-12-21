@@ -9,10 +9,10 @@ import torch.nn.functional as F
 from holo_plane_jepa.nn.attention import MultiHeadSelfAttention
 from holo_plane_jepa.nn.cross_attention import MultiHeadCrossAttention
 from holo_plane_jepa.nn.mlp import FeedForward
-from holo_plane_jepa.registries.instances import VIEW_LIFTERS
+from holo_plane_jepa.core.registries import BLOCKS
 
 
-@VIEW_LIFTERS.register_module()
+@BLOCKS.register()
 class TpvViewLifter(nn.Module):
     """Lifts multi-camera tokens onto HW, DH, WD via 3D-to-2D projection + spatial cross-attention."""
 

@@ -9,8 +9,8 @@ import torch.nn.functional as F
 
 from holo_plane_jepa.nn.learned_gaussian_noise import LearnedGaussianNoise
 from holo_plane_jepa.nn.plane_dropout import PlaneDropout
-from holo_plane_jepa.registries.builder import build_from_cfg
-from holo_plane_jepa.registries.instances import BACKBONES, LOSSES, MODELS, PREDICTORS, VIEW_LIFTERS
+from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.registries import BLOCKS, LOSSES, MODELS, BLOCKS, BLOCKS
 
 
 @MODELS.register_module()
@@ -73,8 +73,8 @@ class TriPlaneJepaModel(nn.Module):
         self.target_router_enabled = target_router_enabled
 
         # Online branch: multi-camera backbone + TPVFormer lifter + optional noise + PlaneDropout.
-        self.backbone = build_from_cfg(backbone, BACKBONES)
-        self.view_lifter = build_from_cfg(view_lifter, VIEW_LIFTERS)
+        self.backbone = build_from_cfg(backbone, BLOCKS)
+        self.view_lifter = build_from_cfg(view_lifter, BLOCKS)
         self.embed_noise = LearnedGaussianNoise(
             embed_dim=self.backbone.embed_dim,
             enabled=embed_noise_enabled,
@@ -89,9 +89,9 @@ class TriPlaneJepaModel(nn.Module):
         )
 
         # Three dedicated predictors (standard or multi-mode router) for HW, DH, and WD.
-        self.predictor_hw = build_from_cfg(predictor, PREDICTORS)
-        self.predictor_dh = build_from_cfg(predictor, PREDICTORS)
-        self.predictor_wd = build_from_cfg(predictor, PREDICTORS)
+        self.predictor_hw = build_from_cfg(predictor, BLOCKS)
+        self.predictor_dh = build_from_cfg(predictor, BLOCKS)
+        self.predictor_wd = build_from_cfg(predictor, BLOCKS)
 
         if matcher_mode == "signed" and hasattr(self.predictor_hw, "num_modes"):
             cfg_match = matcher_cfg or {

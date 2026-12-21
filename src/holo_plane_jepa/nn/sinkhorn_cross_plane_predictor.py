@@ -5,10 +5,10 @@ import torch.nn as nn
 
 from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
 from holo_plane_jepa.nn.transformer_block import TransformerBlock
-from holo_plane_jepa.registries.instances import PREDICTORS
+from holo_plane_jepa.core.registries import BLOCKS
 
 
-@PREDICTORS.register_module()
+@BLOCKS.register()
 class SinkhornCrossPlanePredictor(nn.Module):
     """Shared cross-plane Transformer trunk with M mode heads and Sinkhorn per-token probs."""
 

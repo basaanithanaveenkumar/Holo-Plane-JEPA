@@ -1,0 +1,41 @@
+"""Thin CLI entrypoint for Holo-Plane-JEPA checkpoint evaluation (`holo-plane-jepa-eval`)."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from holo_plane_jepa.core.config_loader import ConfigLoader
+from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.logging_utils.loguru_configurator import LoguruConfigurator
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse CLI arguments for holo-plane-jepa-eval."""
+    parser = argparse.ArgumentParser(description="Evaluate a Holo-Plane-JEPA checkpoint.")
+    parser.add_argument("--config", type=str, required=True, help="Path to experiment YAML config.")
+    parser.add_argument("--checkpoint", type=str, required=True, help="Path to saved model checkpoint.")
+    parser.add_argument("--log-dir", type=str, default="runs/eval", help="Directory for evaluation logs.")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Configure logging once, load config + checkpoint, and run PlaneCollapseEvaluator."""
+    args = parse_args(argv)
+    loader = ConfigLoader()
+    cfg = loader.load(Path(args.config))
+    LoguruConfigurator.configure(log_dir=args.log_dir, rank=0, stage="evaluate")
+    LoguruConfigurator.log_run_metadata(
+        cfg=cfg,
+        config_path=args.config,
+        seed=int(cfg.get("seed", 42)),
+        device=str(cfg.get("device", "cpu")),
+    )
+    try:
+        PlaneCollapseEvaluator().run(cfg, checkpoint_path=args.checkpoint)
+    except Exception as exc:  # noqa: BLE001 — Section 9.7 top-level entry-point error boundary.
+        LoguruConfigurator.log_exception_once(exc)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

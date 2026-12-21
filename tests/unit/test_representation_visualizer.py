@@ -5,8 +5,9 @@ from pathlib import Path
 import torch
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvaluator
-from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
+from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.visualization.attention_visualizer import AttentionVisualizer
+from holo_plane_jepa.visualization.pca_visualizer import PcaVisualizer
 from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
 
 
@@ -19,7 +20,7 @@ def test_original_vs_lifted_panel_shape_and_range() -> None:
         "wd": torch.randn(2, 12, 16),
     }
     shapes = {"hw": (6, 4), "dh": (3, 6), "wd": (4, 3)}
-    panel = RepresentationVisualizer.build_original_vs_lifted_panel(images, lifted, shapes, tile_size=48)
+    panel = PcaVisualizer.build_original_vs_lifted_panel(images, lifted, shapes, tile_size=48)
     assert panel.shape == (3, 100, 152)
     assert float(panel.min()) >= 0.0
     assert float(panel.max()) <= 1.0
@@ -38,11 +39,11 @@ def test_target_vs_predicted_panel_handles_multimode_and_metrics() -> None:
     }
 
     imgs = torch.rand(2, 3, 3, 32, 32)
-    panel = RepresentationVisualizer.build_target_vs_predicted_panel(imgs, tgts, preds, idx, shapes, tile_size=32)
+    panel = PcaVisualizer.build_target_vs_predicted_panel(imgs, tgts, preds, idx, shapes, tile_size=32)
     assert panel.shape == (3, 140, 104)
     assert float(panel.min()) >= 0.0 and float(panel.max()) <= 1.0
 
-    metrics = RepresentationVisualizer.compute_representation_metrics(lifted, preds, tgts)
+    metrics = PcaVisualizer.compute_representation_metrics(lifted, preds, tgts)
     for plane in ("hw", "dh", "wd"):
         assert f"repr/lifted_eff_rank_{plane}" in metrics
         assert f"repr/pred_tgt_cos_{plane}" in metrics
@@ -79,7 +80,7 @@ def test_tensorboard_logger_writes_images_embeddings_and_config(tmp_path: Path) 
 
 def test_attention_map_panels_and_cli_parse() -> None:
     """DINO image, TPV plane, and predictor attention panels render valid RGB tensors."""
-    from holo_plane_jepa.training.cli import parse_args
+    from holo_plane_jepa.cli.train import parse_args
 
     args = parse_args(["--config", "configs/smoke/tpv_jepa_smoke.yaml", "--steps", "5"])
     assert args.config == "configs/smoke/tpv_jepa_smoke.yaml"
@@ -87,17 +88,17 @@ def test_attention_map_panels_and_cli_parse() -> None:
 
     imgs = torch.rand(2, 3, 3, 32, 32)
     vit_attn = torch.softmax(torch.randn(6, 4, 16, 16), dim=-1)
-    vit_overlay = RepresentationVisualizer.build_vit_attention_overlay_panel(imgs, vit_attn, tile_size=32)
+    vit_overlay = AttentionVisualizer.build_vit_attention_overlay_panel(imgs, vit_attn, tile_size=32)
     assert vit_overlay.shape == (3, 104, 212)
     assert float(vit_overlay.min()) >= 0.0 and float(vit_overlay.max()) <= 1.0
 
-    raw_heads = RepresentationVisualizer.build_vit_attention_heads_raw_panel(imgs, vit_attn, tile_size=32)
+    raw_heads = AttentionVisualizer.build_vit_attention_heads_raw_panel(imgs, vit_attn, tile_size=32)
     assert raw_heads.shape == (3, 104, 176)
 
     shapes = {"hw": (4, 4), "dh": (2, 4), "wd": (4, 2)}
     tpv_self = torch.softmax(torch.randn(2, 4, 32, 32), dim=-1)
     tpv_cross = torch.softmax(torch.randn(2, 4, 32, 48), dim=-1)
-    tpv_panel = RepresentationVisualizer.build_tpv_plane_attention_panel(imgs, tpv_self, tpv_cross, shapes, tile_size=32)
+    tpv_panel = AttentionVisualizer.build_tpv_plane_attention_panel(imgs, tpv_self, tpv_cross, shapes, tile_size=32)
     assert tpv_panel.shape == (3, 104, 104)
 
     pred_attns = {
@@ -110,6 +111,6 @@ def test_attention_map_panels_and_cli_parse() -> None:
         "dh": torch.arange(4).unsqueeze(0).expand(2, -1),
         "wd": torch.arange(4).unsqueeze(0).expand(2, -1),
     }
-    pred_panel = RepresentationVisualizer.build_predictor_attention_panel(imgs, pred_attns, tgt_idx, shapes, tile_size=32)
+    pred_panel = AttentionVisualizer.build_predictor_attention_panel(imgs, pred_attns, tgt_idx, shapes, tile_size=32)
     assert pred_panel.shape == (3, 104, 104)
 

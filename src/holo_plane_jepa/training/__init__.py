@@ -1,17 +1,15 @@
-"""Training and diagnostic evaluation utilities."""
+"""Training package: trainer, optimizers, schedules, and checkpoint manager."""
 
-from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
-from holo_plane_jepa.training.muon_adamw_optimizer import MuonAdamWOptimizer
-from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvaluator
-from holo_plane_jepa.training.representation_visualizer import RepresentationVisualizer
-from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
-from holo_plane_jepa.training.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
+from holo_plane_jepa.training.checkpoint_manager import CheckpointManager
+from holo_plane_jepa.training.optimizers import AdamWOptimizer, MuonAdamWOptimizer
+from holo_plane_jepa.training.schedules import LayerFreezeSchedule, LayerGroupInspector
+from holo_plane_jepa.training.trainer import JepaTrainer
 
 __all__ = [
+    "AdamWOptimizer",
+    "CheckpointManager",
+    "JepaTrainer",
     "LayerFreezeSchedule",
+    "LayerGroupInspector",
     "MuonAdamWOptimizer",
-    "PlaneCollapseEvaluator",
-    "RepresentationVisualizer",
-    "TensorBoardExperimentLogger",
-    "TpvDiagnosticsVisualizer",
 ]

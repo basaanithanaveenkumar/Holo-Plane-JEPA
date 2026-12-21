@@ -11,17 +11,21 @@ requires-python = ">=3.11"
 dependencies = [
     "torch>=2.1",
     "pyyaml>=6.0",
+    "pydantic>=2.0",
     "loguru>=0.7",
     "tensorboard>=2.14",
     "datasets>=2.18",
 ]
 
 [project.scripts]
-holo-plane-jepa-train = "holo_plane_jepa.training.cli:main"
+holo-plane-jepa-train = "holo_plane_jepa.cli.train:main"
+holo-plane-jepa-eval = "holo_plane_jepa.cli.evaluate:main"
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "ruff>=0.8",
+    "mypy>=1.10",
 ]
 
 [tool.setuptools.packages.find]
@@ -30,3 +34,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true

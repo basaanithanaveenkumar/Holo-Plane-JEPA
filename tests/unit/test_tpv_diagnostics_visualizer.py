@@ -3,7 +3,7 @@
 import torch
 
 from holo_plane_jepa.nn.blocks.lifters.tpv_view_lifter import TpvViewLifter
-from holo_plane_jepa.training.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
+from holo_plane_jepa.visualization.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
 
 
 def test_tpv_diagnostics_visuals_and_metrics() -> None:

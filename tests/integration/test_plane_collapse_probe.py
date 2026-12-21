@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
 
 
 def test_plane_collapse_evaluator_runs_end_to_end() -> None:

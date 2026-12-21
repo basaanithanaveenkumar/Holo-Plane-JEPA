@@ -5,8 +5,8 @@ import torch
 from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import MODELS
-from holo_plane_jepa.training.layer_freeze_schedule import LayerFreezeSchedule
-from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.training.schedules.layer_freeze_schedule import LayerFreezeSchedule
+from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
 
 
 def _build_tiny_router_model():

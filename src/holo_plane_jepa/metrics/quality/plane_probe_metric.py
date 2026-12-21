@@ -79,6 +79,10 @@ class PlaneProbeMetric(BaseMetric):
         val_coords: Tensor,
     ) -> dict[str, Any]:
         """Train independent HW/DH/WD and joint 3D probes and detect plane collapse."""
+        if train_coords.ndim == 2:
+            train_coords = train_coords.unsqueeze(1)
+        if val_coords.ndim == 2:
+            val_coords = val_coords.unsqueeze(1)
         plane_targets = {"hw": (0, 1), "dh": (1, 2), "wd": (0, 2)}
         report: dict[str, Any] = {}
         for plane, axes in plane_targets.items():

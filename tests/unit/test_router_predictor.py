@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from holo_plane_jepa.nn.learned_gaussian_noise import LearnedGaussianNoise
+from holo_plane_jepa.nn.layers.regularization.learned_gaussian_noise import LearnedGaussianNoise
 from holo_plane_jepa.nn.mode_diversity_loss import ModeDiversityLoss
-from holo_plane_jepa.nn.noise_best_k_router import NoiseBestKRouter
-from holo_plane_jepa.nn.router_cross_plane_predictor import RouterCrossPlanePredictor
+from holo_plane_jepa.nn.layers.routing.noise_best_k_router import NoiseBestKRouter
+from holo_plane_jepa.nn.blocks.predictors.router_cross_plane_predictor import RouterCrossPlanePredictor
 
 
 def test_noise_best_k_router_outputs_valid_probabilities_and_noise() -> None:

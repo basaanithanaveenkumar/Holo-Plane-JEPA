@@ -7,8 +7,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from holo_plane_jepa.nn.learned_gaussian_noise import LearnedGaussianNoise
-from holo_plane_jepa.nn.plane_dropout import PlaneDropout
+from holo_plane_jepa.nn.layers.regularization.learned_gaussian_noise import LearnedGaussianNoise
+from holo_plane_jepa.nn.layers.regularization.plane_dropout import PlaneDropout
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import BLOCKS, LOSSES, MODELS, BLOCKS, BLOCKS
 

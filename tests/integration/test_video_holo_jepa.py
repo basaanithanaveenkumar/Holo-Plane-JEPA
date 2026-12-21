@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.nn.tpv_temporal_attention import TpvTemporalSelfAttention
+from holo_plane_jepa.nn.blocks.encoders.tpv_temporal_self_attention import TpvTemporalSelfAttention
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import DATASETS, MODELS
 

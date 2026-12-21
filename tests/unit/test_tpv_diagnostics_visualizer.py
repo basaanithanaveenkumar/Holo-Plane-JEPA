@@ -2,7 +2,7 @@
 
 import torch
 
-from holo_plane_jepa.nn.tpv_lifter import TpvViewLifter
+from holo_plane_jepa.nn.blocks.lifters.tpv_view_lifter import TpvViewLifter
 from holo_plane_jepa.training.tpv_diagnostics_visualizer import TpvDiagnosticsVisualizer
 
 

@@ -5,8 +5,8 @@ from pathlib import Path
 import torch
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.nn.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
-from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
+from holo_plane_jepa.nn.blocks.predictors.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
+from holo_plane_jepa.nn.layers.routing.sinkhorn_token_router import SinkhornTokenRouter
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import MODELS
 

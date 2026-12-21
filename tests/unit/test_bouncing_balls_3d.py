@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from holo_plane_jepa.datasets.bouncing_balls_3d import BouncingBalls3DDataset
-from holo_plane_jepa.nn.plane_probe import PlaneProbe
+from holo_plane_jepa.nn.layers.heads.plane_probe import PlaneProbe
 
 
 def test_bouncing_balls_dataset_shapes_ranges_and_determinism() -> None:

@@ -1,13 +1,13 @@
 """Synthetic 3D Bouncing Balls in a Box multi-camera dataset for plane-collapse probing."""
 
 import torch
-from torch.utils.data import Dataset
 
+from holo_plane_jepa.core.base.base_dataset import BaseDataset
 from holo_plane_jepa.core.registries import DATASETS
 
 
-@DATASETS.register_module()
-class BouncingBalls3DDataset(Dataset):
+@DATASETS.register()
+class BouncingBalls3DDataset(BaseDataset):
     """Generates multi-camera RGB renders of colored 3D spheres with known (x, y, z) labels."""
 
     DEFAULT_COLORS = (
@@ -76,7 +76,7 @@ class BouncingBalls3DDataset(Dataset):
 
     def _render_batch(self, coords: torch.Tensor, radii: torch.Tensor) -> torch.Tensor:
         """Render a batch of scenes ``(B, K, 3)`` into ``(B, 3, 3, H, W)`` RGB views."""
-        b, k, _ = coords.shape
+        b, _k, _ = coords.shape
         h = w = self.img_size
         origins, rights, cam_ups, forwards = self._camera_extrinsics()
         n_cam = origins.shape[0]

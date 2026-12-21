@@ -1,14 +1,16 @@
 """Synthetic 4D multi-camera bouncing-balls video dataset for Video Holo-JEPA."""
 
 import torch
-from torch.utils.data import Dataset
 
-from holo_plane_jepa.datasets.bouncing_balls_3d import BouncingBalls3DDataset
+from holo_plane_jepa.core.base.base_dataset import BaseDataset
 from holo_plane_jepa.core.registries import DATASETS
+from holo_plane_jepa.data.datasets.bouncing_balls_3d_dataset import (
+    BouncingBalls3DDataset,
+)
 
 
-@DATASETS.register_module()
-class BouncingBalls4DVideoDataset(Dataset):
+@DATASETS.register()
+class BouncingBalls4DVideoDataset(BaseDataset):
     """Generates 3-camera 3D bouncing-ball video clips ``(N, T, 3, 3, H, W)``."""
 
     def __init__(

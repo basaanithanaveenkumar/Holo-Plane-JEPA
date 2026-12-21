@@ -2,7 +2,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from holo_plane_jepa.datasets.bouncing_balls_3d import BouncingBalls3DDataset
+from holo_plane_jepa.data.datasets.bouncing_balls_3d_dataset import BouncingBalls3DDataset
 from holo_plane_jepa.nn.layers.heads.plane_probe import PlaneProbe
 
 
@@ -55,7 +55,14 @@ def test_plane_probe_output_shape() -> None:
 
 def test_datasets_layer_boundary_does_not_import_models_or_training() -> None:
     """Datasets package remains decoupled from models and training."""
-    ds_file = Path(__file__).resolve().parents[2] / "src" / "holo_plane_jepa" / "datasets" / "bouncing_balls_3d.py"
+    ds_file = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "holo_plane_jepa"
+        / "data"
+        / "datasets"
+        / "bouncing_balls_3d_dataset.py"
+    )
     text = ds_file.read_text(encoding="utf-8")
-    assert "holo_plane_jepa.models" not in text
+    assert "holo_plane_jepa.nn.models" not in text
     assert "holo_plane_jepa.training" not in text

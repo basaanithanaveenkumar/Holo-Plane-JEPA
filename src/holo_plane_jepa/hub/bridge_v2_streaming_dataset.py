@@ -3,11 +3,13 @@
 from collections.abc import Iterable
 from typing import Any
 
-from holo_plane_jepa.datasets.base_hf_robotics_stream import BaseHfRoboticsStreamingDataset
 from holo_plane_jepa.core.registries import DATASETS
+from holo_plane_jepa.hub.hf_robotics_streaming_dataset import (
+    BaseHfRoboticsStreamingDataset,
+)
 
 
-@DATASETS.register_module()
+@DATASETS.register()
 class BridgeV2StreamingDataset(BaseHfRoboticsStreamingDataset):
     """Streams multi-camera tabletop manipulation episodes from BridgeData V2 on Hugging Face."""
 

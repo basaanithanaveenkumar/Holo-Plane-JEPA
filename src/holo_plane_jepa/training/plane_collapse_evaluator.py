@@ -7,7 +7,8 @@ import torch.nn.functional as F
 from loguru import logger
 from torch.utils.data import DataLoader
 
-import holo_plane_jepa.datasets  # noqa: F401
+import holo_plane_jepa.data  # noqa: F401
+import holo_plane_jepa.hub  # noqa: F401
 import holo_plane_jepa.losses  # noqa: F401
 import holo_plane_jepa.nn.models  # noqa: F401
 import holo_plane_jepa.nn  # noqa: F401

@@ -7,8 +7,8 @@ from PIL import Image
 import torch
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.datasets.bridge_v2_streaming import BridgeV2StreamingDataset
-from holo_plane_jepa.datasets.droid_streaming import DroidStreamingDataset
+from holo_plane_jepa.hub.bridge_v2_streaming_dataset import BridgeV2StreamingDataset
+from holo_plane_jepa.hub.droid_streaming_dataset import DroidStreamingDataset
 from holo_plane_jepa.core.registries import DATASETS
 
 

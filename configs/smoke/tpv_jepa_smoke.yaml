@@ -35,6 +35,7 @@ model:
     epsilon: 0.05
     beta: 1.0
   sigreg_weight: 0.0
+  sadl_weight: 0.0
   mode_diversity_weight: 0.0
   infomax_loss_weight: 0.0
   embed_noise_enabled: false

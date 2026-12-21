@@ -84,6 +84,13 @@ Holo-Plane-JEPA/
 
 ---
 
+## References
+
+- **SADL (Encoder Supply And Demand Loss, `sadl_weight: 0.0` by default):** Junhan Sun, Yigui Feng, Mingzhe Liu, Haoyan Xu, Lei Ye, Ziqi Han, Hanru Bai, Yanzhao Zhang, Hao Zhao, and Guofeng Zhang. *SADL: On the Demand-Supply Geometry of Representation Collapse*. [arXiv:2611.21596](https://arxiv.org/abs/2611.21596), 2026. ([code](https://github.com/zju3dv/SADL))
+- **LeJEPA / SIGReg (`sigreg_weight: 0.0` by default):** Randall Balestriero, Yann LeCun, et al. *LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics*. [arXiv:2511.08544](https://arxiv.org/abs/2511.08544), 2025.
+
+---
+
 ## Topics
 
 `physical-ai` · `jepa` · `tpvformer` · `tri-plane` · `3d-occupancy` · `world-model` · `robotics` · `autonomous-driving` · `self-supervised-learning` · `pytorch`

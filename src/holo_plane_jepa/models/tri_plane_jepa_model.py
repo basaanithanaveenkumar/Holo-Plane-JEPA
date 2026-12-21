@@ -42,6 +42,8 @@ class TriPlaneJepaModel(nn.Module):
         wta_cfg: dict[str, Any] | None = None,
         sigreg_weight: float = 0.0,
         sigreg_cfg: dict[str, Any] | None = None,
+        sadl_weight: float = 0.0,
+        sadl_cfg: dict[str, Any] | None = None,
         mode_diversity_weight: float = 0.0,
         mode_diversity_cfg: dict[str, Any] | None = None,
         infomax_loss_weight: float = 0.0,
@@ -68,6 +70,7 @@ class TriPlaneJepaModel(nn.Module):
         self.balance_loss_weight = balance_loss_weight
         self.matcher_mode = matcher_mode
         self.sigreg_weight = sigreg_weight
+        self.sadl_weight = sadl_weight
         self.mode_diversity_weight = mode_diversity_weight
         self.infomax_loss_weight = infomax_loss_weight
         self.target_router_enabled = target_router_enabled
@@ -113,6 +116,12 @@ class TriPlaneJepaModel(nn.Module):
             self.sigreg = build_from_cfg(cfg_sig, LOSSES)
         else:
             self.sigreg = None
+
+        if sadl_weight > 0.0:
+            cfg_sadl = sadl_cfg or {"type": "SadlLoss", "eps": 1e-6, "ridge": 1e-3}
+            self.sadl = build_from_cfg(cfg_sadl, LOSSES)
+        else:
+            self.sadl = None
 
         if mode_diversity_weight > 0.0:
             cfg_div = mode_diversity_cfg or {"type": "ModeDiversityLoss"}
@@ -315,6 +324,25 @@ class TriPlaneJepaModel(nn.Module):
         else:
             loss_sigreg = torch.zeros((), device=device)  # scalar ()
 
+        if self.sadl is not None:
+            encoder_h = online_cam_tokens.mean(dim=1)  # (B, N_img, D)
+            lifted_z = torch.cat(
+                [online_planes["hw"], online_planes["dh"], online_planes["wd"]],
+                dim=1,
+            )  # (B, N_hw + N_dh + N_wd, D)
+            sadl_out = self.sadl(
+                encoder_h=encoder_h,
+                projector_z=lifted_z,
+                reg_loss=loss_sigreg if self.sigreg is not None else None,
+            )
+            loss_sadl = sadl_out["loss"]  # scalar ()
+            sadl_demand_q = sadl_out["demand_q"]  # scalar ()
+            sadl_supply_k = sadl_out["supply_k"]  # scalar ()
+        else:
+            loss_sadl = torch.zeros((), device=device)  # scalar ()
+            sadl_demand_q = torch.zeros((), device=device)  # scalar ()
+            sadl_supply_k = torch.zeros((), device=device)  # scalar ()
+
         noisy_planes: dict[str, torch.Tensor] = {}
         noise_stds: list[torch.Tensor] = []
         for name, feat in online_planes.items():
@@ -354,6 +382,9 @@ class TriPlaneJepaModel(nn.Module):
             "surviving_planes": surviving_planes,
             "embed_noise_std": sum(noise_stds) / 3.0,
             "loss_sigreg": loss_sigreg,
+            "loss_sadl": loss_sadl,
+            "sadl_demand_q": sadl_demand_q,
+            "sadl_supply_k": sadl_supply_k,
             "lifted_planes": {name: feat.detach() for name, feat in online_planes.items()},
             "target_indices": target_indices,
         }
@@ -540,6 +571,7 @@ class TriPlaneJepaModel(nn.Module):
             + self.align_weight * outputs["loss_align"]
             + self.balance_loss_weight * outputs["loss_balance"]
             + self.sigreg_weight * outputs["loss_sigreg"]
+            + self.sadl_weight * outputs["loss_sadl"]
             + self.mode_diversity_weight * outputs["loss_mode_div"]
             + self.infomax_loss_weight * outputs["loss_infomax"]
         )  # scalar ()

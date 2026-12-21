@@ -14,6 +14,7 @@ from holo_plane_jepa.nn.plane_dropout import PlaneDropout
 from holo_plane_jepa.nn.plane_probe import PlaneProbe
 from holo_plane_jepa.nn.relaxed_wta_loss import RelaxedWtaLoss
 from holo_plane_jepa.nn.router_cross_plane_predictor import RouterCrossPlanePredictor
+from holo_plane_jepa.nn.sadl_loss import SadlLoss
 from holo_plane_jepa.nn.sigreg_loss import SigRegLoss
 from holo_plane_jepa.nn.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
 from holo_plane_jepa.nn.sinkhorn_token_router import SinkhornTokenRouter
@@ -37,6 +38,7 @@ __all__ = [
     "PlaneProbe",
     "RelaxedWtaLoss",
     "RouterCrossPlanePredictor",
+    "SadlLoss",
     "SigRegLoss",
     "SinkhornCrossPlanePredictor",
     "SinkhornTokenRouter",

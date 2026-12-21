@@ -3,7 +3,7 @@
 > Self-supervised 3D/4D Tri-Perspective View world model using Joint-Embedding Predictive Architectures for **Physical AI** (embodied robotics, autonomous driving, and 3D scene understanding).
 
 > [!NOTE]
-> **Status: Active Prototype** — Config inheritance (`configs/`, `ConfigLoader`), component registries (`BACKBONES`, `VIEW_LIFTERS`, `PREDICTORS`, `MODELS`), from-scratch `VisionTransformer`, `TpvViewLifter`, `PlaneDropout`, 3-predictor `TriPlaneJepaModel` (with configurable EMA), `pytest` suite, project page (`docs/index.html`), and engineering blog posts are implemented. Real multi-camera Physical AI `datasets/` and `training/` pipelines are planned next.
+> **Status: Active Prototype** — Modular 12-registry package (`core/`, `nn/{layers,blocks,models}/`, `losses/{objectives,regularizers,composite}/`, `metrics/{quality,diagnostics,performance}/`, `data/`, `hub/`, `training/`, `evaluation/`, `visualization/`, `logging_utils/`, `cli/`), Pydantic `StrictModel` YAML config validation, from-scratch 3D/4D `TriPlaneJepaModel` & `VideoTriPlaneJepaModel`, `pytest` suite, project page (`docs/index.html`), and engineering blog posts are implemented.
 
 ---
 

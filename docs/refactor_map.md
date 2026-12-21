@@ -42,7 +42,7 @@ flowchart LR
    - Every file in the old → new map below is moved via `git mv` or cleanly split/replaced, with no old copies or shims left behind.
    - `nn/`, `losses/`, and `metrics/` contain strictly their 3 specified subfolders plus `__init__.py`; every file has one class (<200 lines), every function <40 lines, numbered step-by-step `forward()` with shape comments on every tensor line, docstrings, and type hints.
    - Strict import boundaries enforced by tests (`nn/layers` ⊄ `nn/blocks`/`nn/models`; `nn/blocks` ⊄ `nn/models`; `nn`/`losses`/`metrics` ⊄ `training`/`evaluation`/`visualization`/`cli`; `data`/`hub` ⊄ `nn/models`/`training`).
-   - All 12 registries (`LAYERS`, `BLOCKS`, `MODELS`, `LOSSES`, `METRICS`, `DATASETS`, `LOADERS`, `PROCESSORS`, `GENERATORS`, `VISUALIZERS`, `OPTIMIZERS`, `SCHEDULES`) populated and verified.
+   - All 12 canonical registries (`LAYERS`, `BLOCKS`, `MODELS`, `LOSSES`, `METRICS`, `DATASETS`, `LOADERS`, `PROCESSORS`, `GENERATORS` [reserved for additional GT], `VISUALIZERS`, `OPTIMIZERS`, `SCHEDULES`) defined and verified.
    - All existing YAML configs validate under Pydantic `StrictModel` and build cleanly; all existing registry keys (`VisionTransformer`, `TpvViewLifter`, `TriPlaneJepaModel`, etc.) and `state_dict` checkpoint keys load with `strict=True`.
    - Exact numerical parity (`max abs diff == 0.0` or documented float tolerance) against the pre-refactor `main` reference snapshot (`scratch/main_reference.pt`).
    - Section 9.7 logging verified by tests (`configs/logging/default.yaml`, `<ckpt_dir>/train.log`, `enqueue=True`, `diagnose=False`, rotation, stdlib `logging` interception, stable TensorBoard tags, `purge_step` resume, rank behavior, NaN/Inf reporting).
@@ -68,7 +68,7 @@ flowchart LR
 | `registries/builder.py` | `build_from_cfg` | `core/builder.py` | `git mv` + kwargs forwarding + clear error messages |
 | `config/config_loader.py` | `ConfigLoader` | `core/config_loader.py` | `git mv` + integrate `StrictModel` schema validation |
 | *(new)* | `StrictModel`, `ExperimentConfig`, `LoggingConfig` | `core/schemas/strict_model.py`, `core/schemas/logging_config.py`, `core/schemas/experiment_config.py` | New validated Pydantic v2 config schemas |
-| *(new)* | `BaseLoss`, `BaseMetric`, `BaseDataset`, `BaseProcessor`, `BaseGenerator`, `BaseVisualizer` | `core/base/base_loss.py`, `base_metric.py`, `base_dataset.py`, `base_processor.py`, `base_generator.py`, `base_visualizer.py` | New ABC interfaces (one class per file) |
+| *(new)* | `BaseLoss`, `BaseMetric`, `BaseDataset`, `BaseProcessor`, `BaseVisualizer` | `core/base/base_loss.py`, `base_metric.py`, `base_dataset.py`, `base_processor.py`, `base_visualizer.py` | New ABC interfaces (one class per file) |
 | `registries/__init__.py`, `config/__init__.py` | package exports | `core/__init__.py` | Replaced by `core/__init__.py`; remove empty `registries/`, `config/` |
 
 ### 3.2 `nn/` (strictly `layers/`, `blocks/`, `models/` + `__init__.py`)
@@ -172,7 +172,7 @@ flowchart LR
 Per Section 1 ("Report bugs, don't silently fix them"), the following 4 pre-existing bugs on `main` are preserved during the behaviour-preserving refactor and should be fixed only in a follow-up task after approval:
 
 1. **`PlaneCollapseEvaluator` assumes 5D image inputs:** `training/plane_collapse_evaluator.py` unpacks `images` as `(B, N_cam, C, H, W)` and reads `train_ds.images` / 3D `coords`, so passing `VideoTriPlaneJepaModel` + `BouncingBalls4DVideoDataset` (6D `videos`, 4D `coords`) fails.
-2. **`VideoTriPlaneJepaModel` ignores `similarity_align_mode`:** `models/video_tri_plane_jepa_model.py` accepts `similarity_align_mode` in `__init__` but ignores it in `forward()`, always computing top-1 MSE alignment.
+2. **`VideoTriPlaneJepaModel` ignores `similarity_align_mode`:** `models/video_tri_plane_jepa_model.py` accepts `similarity_align_mode` in `__init__` but ignores it in `forward()`, always computing `soft_kl` (`F.kl_div`) alignment.
 3. **`PlaneDropout.dropped_token` is an unused trainable `nn.Parameter`:** `nn/plane_dropout.py:40` allocates `nn.Parameter(torch.zeros(1, 1, embed_dim))`, which is inserted into `updated[name]` for dropped planes that callers discard when building surviving context, leaving a zero-gradient parameter in optimizers.
 4. **`TensorBoardExperimentLogger.log_embeddings` warns on repeated `(step, tag)`:** `training/tensorboard_logger.py:49` does not clear `<log_dir>/<step:05d>/<encoded_tag>` before `add_embedding`, printing `warning: Embedding dir exists`.
 

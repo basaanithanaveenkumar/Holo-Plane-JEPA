@@ -314,6 +314,74 @@ def test_triplane_pillar_projector_invalid_inputs_raise_value_error() -> None:
         projector.compute_patch_uv_and_bias(num_cams=3, n_img=10, uv=uv, valid=valid)
 
 
+def test_triplane_pillar_projector_exact_uv_sign_and_quadrant_sampling() -> None:
+    """Checks `TriPlanePillarProjector.project_to_cameras` and `forward` image-coordinate sign convention.
+
+    Verifies that a 3D point above the camera center (`+up`) projects to negative `v` in image
+    coordinates (`v = -f * y_cam / z_cam`), a point below projects to positive `v`, and bilinear
+    sampling reads the matching quadrant of a spatially asymmetric `4x4` camera feature map.
+    Tolerance: `atol=1e-6` for analytical pinhole projection and `atol=1e-5` for float32 `grid_sample`.
+    """
+    torch.manual_seed(42)
+    focal_length = 1.6
+    projector = TriPlanePillarProjector(focal_length=focal_length, spatial_bias_scale=8.0)
+
+    origins = torch.tensor([[0.0, 0.0, 0.0]], dtype=torch.float32)
+    rights = torch.tensor([[1.0, 0.0, 0.0]], dtype=torch.float32)
+    ups = torch.tensor([[0.0, 1.0, 0.0]], dtype=torch.float32)
+    forwards = torch.tensor([[0.0, 0.0, 1.0]], dtype=torch.float32)
+
+    # Depth z = focal_length so projected (u, v) = (x, -y) exactly.
+    ref_pts = torch.tensor(
+        [
+            [[0.5, 0.5, focal_length]],   # above-right -> top-right (u=+0.5, v=-0.5)
+            [[-0.5, 0.5, focal_length]],  # above-left  -> top-left  (u=-0.5, v=-0.5)
+            [[0.5, -0.5, focal_length]],  # below-right -> bot-right (u=+0.5, v=+0.5)
+            [[-0.5, -0.5, focal_length]], # below-left  -> bot-left  (u=-0.5, v=+0.5)
+        ],
+        dtype=torch.float32,
+    )
+    uv, valid = projector.project_to_cameras(ref_pts, origins, rights, ups, forwards)
+    assert uv.shape == (1, 4, 1, 2)
+    assert valid.shape == (1, 4, 1)
+    assert valid.all()
+
+    expected_uv = torch.tensor(
+        [
+            [0.5, -0.5],
+            [-0.5, -0.5],
+            [0.5, 0.5],
+            [-0.5, 0.5],
+        ],
+        dtype=torch.float32,
+    )
+    assert uv[0, 0, 0, 1].item() < 0.0
+    assert uv[0, 2, 0, 1].item() > 0.0
+    assert torch.allclose(uv[0, :, 0, :], expected_uv, atol=1e-6)
+
+    # Asymmetric 4x4 feature map: ch0 = +1 top / -1 bottom, ch1 = -1 left / +1 right.
+    grid_h, grid_w = 4, 4
+    feat_grid = torch.zeros(grid_h, grid_w, 2, dtype=torch.float32)
+    feat_grid[:2, :, 0] = 1.0
+    feat_grid[2:, :, 0] = -1.0
+    feat_grid[:, :2, 1] = -1.0
+    feat_grid[:, 2:, 1] = 1.0
+    tagged_cams = feat_grid.reshape(1, 1, grid_h * grid_w, 2)
+
+    sampled = projector(tagged_cams, uv, valid, grid_h=grid_h, grid_w=grid_w)
+    assert sampled.shape == (1, 4, 2)
+    expected_sampled = torch.tensor(
+        [
+            [1.0, 1.0],   # top-right
+            [1.0, -1.0],  # top-left
+            [-1.0, 1.0],  # bottom-right
+            [-1.0, -1.0], # bottom-left
+        ],
+        dtype=torch.float32,
+    )
+    assert torch.allclose(sampled[0], expected_sampled, atol=1e-5)
+
+
 def test_tpv_view_lifter_determinism_and_gradient_flow() -> None:
     """Checks `tpv_view_lifter.pyi`: fixed-seed determinism (`atol=0.0`) and gradient flow.
 

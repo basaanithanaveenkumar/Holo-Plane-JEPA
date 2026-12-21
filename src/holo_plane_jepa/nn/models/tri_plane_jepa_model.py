@@ -226,11 +226,14 @@ class TriPlaneJepaModel(nn.Module):
         """Lift multi-camera views, predict masked tri-plane latents, and return loss dict."""
         b, device = multi_cam_images.shape[0], multi_cam_images.device
         # Step 1: encode views, lift to HW/DH/WD, compute SIGReg, add noise, apply PlaneDropout.
-        online_planes = self.view_lifter(self._encode_cameras(self.backbone, multi_cam_images))
-        loss_sigreg = (self.sigreg(online_planes["hw"]) + self.sigreg(online_planes["dh"]) + self.sigreg(online_planes["wd"])) if self.sigreg is not None else torch.zeros((), device=device)
+        cam_tokens = self._encode_cameras(self.backbone, multi_cam_images)  # (B, N_cam, N_img, D)
+        online_planes = self.view_lifter(cam_tokens)  # dict of (B, N_p, D)
+        loss_sigreg = (
+            self.sigreg(online_planes["hw"]) + self.sigreg(online_planes["dh"]) + self.sigreg(online_planes["wd"])
+        ) if self.sigreg is not None else torch.zeros((), device=device)  # scalar ()
         noisy_planes, noise_stds = {}, []
         for name, feat in online_planes.items():
-            noisy_planes[name], mean_std = self.embed_noise(feat)
+            noisy_planes[name], mean_std = self.embed_noise(feat)  # (B, N_p, D), scalar ()
             noise_stds.append(mean_std)
         dropped_dict, dropped_names = self.plane_dropout(noisy_planes, forced_dropped=forced_dropped_planes)
         surviving = tuple(n for n in ("hw", "dh", "wd") if n not in dropped_names)
@@ -238,14 +241,20 @@ class TriPlaneJepaModel(nn.Module):
         # Step 2: sample masked splits and assemble cross-plane context from surviving planes.
         ctx_idx_map, tgt_idx_map = {}, {}
         for name in ("hw", "dh", "wd"):
-            ctx_idx_map[name], tgt_idx_map[name] = (fixed_split[0].to(device), fixed_split[1].to(device)) if fixed_split is not None else self._sample_plane_split(b, dropped_dict[name].shape[1], device)
-        cross_ctx, cross_pids, cross_pos = self._assemble_cross_plane_context(dropped_dict, ctx_idx_map, device, active_planes=surviving)
+            ctx_idx_map[name], tgt_idx_map[name] = (
+                (fixed_split[0].to(device), fixed_split[1].to(device))
+                if fixed_split is not None
+                else self._sample_plane_split(b, dropped_dict[name].shape[1], device)
+            )  # (B, N_ctx_p), (B, N_tgt_p)
+        cross_ctx, cross_pids, cross_pos = self._assemble_cross_plane_context(
+            dropped_dict, ctx_idx_map, device, active_planes=surviving
+        )  # (B, N_ctx, D), (B, N_ctx), (B, N_ctx)
 
         # Step 3: run frozen target branch and 3 online cross-plane predictors.
         outputs: dict[str, Any] = {
             "dropped_planes": dropped_names,
             "surviving_planes": surviving,
-            "embed_noise_std": sum(noise_stds) / 3.0,
+            "embed_noise_std": sum(noise_stds) / 3.0,  # scalar ()
             "loss_sigreg": loss_sigreg,
             "lifted_planes": {n: f.detach() for n, f in online_planes.items()},
             "target_indices": tgt_idx_map,
@@ -254,8 +263,14 @@ class TriPlaneJepaModel(nn.Module):
         plane_preds: dict[str, Any] = {}
         for name in ("hw", "dh", "wd"):
             pred = getattr(self, f"predictor_{name}")
-            kw = {"context_tokens": cross_ctx, "context_plane_ids": cross_pids, "context_pos_ids": cross_pos, "target_plane_id": self.PLANE_IDS[name], "target_pos_ids": tgt_idx_map[name]}
-            plane_preds[name] = pred(**kw, return_details=True) if hasattr(pred, "num_modes") else pred(**kw)
+            kw = {
+                "context_tokens": cross_ctx,
+                "context_plane_ids": cross_pids,
+                "context_pos_ids": cross_pos,
+                "target_plane_id": self.PLANE_IDS[name],
+                "target_pos_ids": tgt_idx_map[name],
+            }
+            plane_preds[name] = pred(**kw, return_details=True) if hasattr(pred, "num_modes") else pred(**kw)  # (B, [M,] N_tgt_p, D)
 
         # Step 4: aggregate matching, alignment, balance, diversity, infomax, and SIGReg losses.
         matchers = {n: getattr(self, f"matcher_{n}") for n in ("hw", "dh", "wd")} if hasattr(self, "matcher_hw") else None

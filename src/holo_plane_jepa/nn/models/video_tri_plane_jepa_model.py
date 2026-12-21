@@ -164,42 +164,44 @@ class VideoTriPlaneJepaModel(nn.Module):
         device, t_ctx, t_fut = video_clips.device, self.context_frames, t_total - self.context_frames
 
         # Step 1: lift context frames and apply recurrent TPV Temporal Self-Attention.
-        ctx_raw = self._encode_video_tpv(self.backbone, self.view_lifter, video_clips[:, :t_ctx])
-        mem_planes = {n: getattr(self, f"temporal_attn_{n}").forward_sequence(ctx_raw[n]) for n in ("hw", "dh", "wd")}
+        ctx_raw = self._encode_video_tpv(self.backbone, self.view_lifter, video_clips[:, :t_ctx])  # dict of (B, T_ctx, N_p, D)
+        mem_planes = {n: getattr(self, f"temporal_attn_{n}").forward_sequence(ctx_raw[n]) for n in ("hw", "dh", "wd")}  # dict of (B, T_ctx, N_p, D)
 
         # Step 2: apply PlaneDropout and build multi-frame cross-plane context tensors.
-        flat_ctx = {n: f.flatten(1, 2) for n, f in mem_planes.items()}
+        flat_ctx = {n: f.flatten(1, 2) for n, f in mem_planes.items()}  # dict of (B, T_ctx*N_p, D)
         dropped_ctx, dropped_names = self.plane_dropout(flat_ctx, forced_dropped=forced_dropped_planes)
         surviving = tuple(n for n in ("hw", "dh", "wd") if n not in dropped_names)
-        cross_ctx, cross_pids, cross_pos, cross_times = self._build_temporal_context(mem_planes, dropped_ctx, surviving, b, t_ctx, device)
+        cross_ctx, cross_pids, cross_pos, cross_times = self._build_temporal_context(
+            mem_planes, dropped_ctx, surviving, b, t_ctx, device
+        )  # (B, N_ctx, D), (B, N_ctx), (B, N_ctx), (B, N_ctx)
 
         # Step 3: encode unmasked future frames via frozen EMA target branch.
         with torch.no_grad():
-            tgt_raw = self._encode_video_tpv(self.target_backbone, self.target_view_lifter, video_clips[:, t_ctx:])
-            tgt_planes = {n: F.layer_norm(f.flatten(1, 2), (f.shape[-1],)) for n, f in tgt_raw.items()}
+            tgt_raw = self._encode_video_tpv(self.target_backbone, self.target_view_lifter, video_clips[:, t_ctx:])  # dict of (B, T_fut, N_p, D)
+            tgt_planes = {n: F.layer_norm(f.flatten(1, 2), (f.shape[-1],)) for n, f in tgt_raw.items()}  # dict of (B, T_fut*N_p, D)
 
         # Step 4: predict future TPV latents per plane and compute total loss.
-        total_loss, total_align = torch.zeros((), device=device), torch.zeros((), device=device)
+        total_loss, total_align = torch.zeros((), device=device), torch.zeros((), device=device)  # scalar (), scalar ()
         outputs: dict[str, Any] = {
             "dropped_planes": dropped_names,
             "surviving_planes": surviving,
-            "lifted_context_planes": {n: f[:, -1].detach() for n, f in mem_planes.items()},
+            "lifted_context_planes": {n: f[:, -1].detach() for n, f in mem_planes.items()},  # dict of (B, N_p, D)
         }
         for name in ("hw", "dh", "wd"):
             n_p = mem_planes[name].shape[2]
-            tgt_pos = torch.arange(n_p, device=device).unsqueeze(0).expand(b, -1).repeat(1, t_fut)
-            tgt_times = torch.arange(t_ctx, t_total, device=device).repeat_interleave(n_p).unsqueeze(0).expand(b, -1)
+            tgt_pos = torch.arange(n_p, device=device).unsqueeze(0).expand(b, -1).repeat(1, t_fut)  # (B, T_fut*N_p)
+            tgt_times = torch.arange(t_ctx, t_total, device=device).repeat_interleave(n_p).unsqueeze(0).expand(b, -1)  # (B, T_fut*N_p)
             pred_out = getattr(self, f"predictor_{name}")(
                 context_tokens=cross_ctx, context_plane_ids=cross_pids, context_pos_ids=cross_pos,
                 target_plane_id=self.PLANE_IDS[name], target_pos_ids=tgt_pos, return_details=True,
                 context_time_ids=cross_times, target_time_ids=tgt_times,
-            )
-            plane_loss, align_loss = self._compute_plane_loss(name, pred_out, tgt_planes[name])
+            )  # dict with mode_preds (B, M, T_fut*N_p, D)
+            plane_loss, align_loss = self._compute_plane_loss(name, pred_out, tgt_planes[name])  # scalar (), scalar ()
             outputs[f"pred_{name}"], outputs[f"target_{name}"] = pred_out["mode_preds"], tgt_planes[name]
             outputs[f"token_probs_{name}"] = pred_out.get("token_probs", pred_out["router_probs"])
             outputs[f"loss_{name}"] = plane_loss
             total_loss, total_align = total_loss + plane_loss, total_align + align_loss
 
-        outputs["loss_align"] = total_align / 3.0
-        outputs["loss"] = (total_loss / 3.0) + self.align_weight * outputs["loss_align"]
+        outputs["loss_align"] = total_align / 3.0  # scalar ()
+        outputs["loss"] = (total_loss / 3.0) + self.align_weight * outputs["loss_align"]  # scalar ()
         return outputs

@@ -18,4 +18,4 @@ class ExperimentConfig(StrictModel):
     dataset: dict[str, Any] | None = None
     model: dict[str, Any] | None = None
     eval: dict[str, Any] | None = None
-    logging: LoggingConfig | dict[str, Any] | None = Field(default=None)
+    logging: LoggingConfig | None = Field(default=None)

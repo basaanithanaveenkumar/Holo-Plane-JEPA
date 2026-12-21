@@ -302,8 +302,48 @@ def test_router_alignment_loss_invalid_mode_and_temperature_raise_value_error() 
         RouterAlignmentLoss(align_mode="top1_mse", temperature=-0.2)
 
 
+@pytest.mark.parametrize("router_shape", ["scene", "token"])
+@pytest.mark.parametrize("align_mode", ["soft_kl", "top1_mse"])
+def test_router_alignment_loss_similarity_directionality(
+    router_shape: str,
+    align_mode: str,
+) -> None:
+    """Checks `RouterAlignmentLoss.forward` positive similarity directionality.
+
+    When mode 0 matches `target_modes` exactly (cosine sim = +1) and mode 1 is exact opposite
+    (cosine sim = -1), assigning high router probability to mode 0 must yield strictly lower loss
+    than assigning high probability to mode 1. Kills negated cosine similarity mutants.
+    """
+    torch.manual_seed(17)
+    b, m, n, d = 2, 2, 4, 8
+    target_modes = torch.randn(b, 1, n, d) + 0.5
+    mode_preds = torch.stack([target_modes[:, 0], -target_modes[:, 0]], dim=1)
+    assert mode_preds.shape == (b, m, n, d)
+
+    good_pair = torch.tensor([0.95, 0.05], dtype=torch.float32)
+    bad_pair = torch.tensor([0.05, 0.95], dtype=torch.float32)
+    if router_shape == "scene":
+        probs_good = good_pair.view(1, m).expand(b, m).clone()
+        probs_bad = bad_pair.view(1, m).expand(b, m).clone()
+    else:
+        probs_good = good_pair.view(1, 1, m).expand(b, n, m).clone()
+        probs_bad = bad_pair.view(1, 1, m).expand(b, n, m).clone()
+
+    loss_fn = RouterAlignmentLoss(align_mode=align_mode, temperature=0.1)
+    out_good = loss_fn(mode_preds, probs_good, target_modes)
+    out_bad = loss_fn(mode_preds, probs_bad, target_modes)
+
+    assert out_good["loss"].item() < out_bad["loss"].item()
+
+
 def test_tri_plane_jepa_loss_forward_breakdown_and_gradients() -> None:
-    """Checks `tri_plane_jepa_loss.pyi`: invalid `similarity_align_mode` & forward breakdown."""
+    """Checks `tri_plane_jepa_loss.pyi`: invalid `similarity_align_mode`, exact total formula, & grads.
+
+    Verifies `outputs["loss"]` equals `(loss_hw + loss_dh + loss_wd)/3 + align_weight * loss_align
+    + balance_loss_weight * loss_balance + sigreg_weight * loss_sigreg + mode_diversity_weight
+    * loss_mode_div + infomax_loss_weight * loss_infomax`, and changing `align_weight` from `0.0`
+    to `2.0` increases total loss by `2.0 * loss_align`. Tolerance: `atol=1e-6` (float32 sums).
+    """
     torch.manual_seed(19)
     with pytest.raises(ValueError):
         TriPlaneJepaLoss(similarity_align_mode="unknown")
@@ -343,13 +383,14 @@ def test_tri_plane_jepa_loss_forward_breakdown_and_gradients() -> None:
         tgt_probs_by_plane[plane] = torch.softmax(torch.randn(b, m), dim=-1)
         tgt_raw_by_plane[plane] = tgt
 
+    loss_sigreg_val = torch.tensor(0.3)
     outputs: dict[str, Any] = {}
     res = criterion(
         plane_preds=plane_preds,
         tgt_latents_by_plane=tgt_latents_by_plane,
         tgt_probs_by_plane=tgt_probs_by_plane,
         tgt_raw_plane_by_plane=tgt_raw_by_plane,
-        loss_sigreg=torch.tensor(0.3),
+        loss_sigreg=loss_sigreg_val,
         outputs=outputs,
         wta_loss=wta,
         mode_diversity=diversity,
@@ -383,6 +424,64 @@ def test_tri_plane_jepa_loss_forward_breakdown_and_gradients() -> None:
         mode_diversity=diversity,
     )
     assert res["loss"].item() > res_no_reg["loss"].item()
+
+    expected_total = (
+        (res["loss_hw"] + res["loss_dh"] + res["loss_wd"]) / 3.0
+        + 0.5 * res["loss_align"]
+        + 0.1 * res["loss_balance"]
+        + 0.2 * loss_sigreg_val
+        + 0.1 * res["loss_mode_div"]
+        + 0.1 * res["loss_infomax"]
+    )
+    assert torch.allclose(res["loss"], expected_total, atol=1e-6)
+
+    criterion_align_0 = TriPlaneJepaLoss(
+        matcher_mode="wta",
+        similarity_align_mode="soft_kl",
+        similarity_temp=0.1,
+        align_weight=0.0,
+        balance_loss_weight=0.1,
+        sigreg_weight=0.2,
+        mode_diversity_weight=0.1,
+        infomax_loss_weight=0.1,
+    )
+    criterion_align_2 = TriPlaneJepaLoss(
+        matcher_mode="wta",
+        similarity_align_mode="soft_kl",
+        similarity_temp=0.1,
+        align_weight=2.0,
+        balance_loss_weight=0.1,
+        sigreg_weight=0.2,
+        mode_diversity_weight=0.1,
+        infomax_loss_weight=0.1,
+    )
+    res_align_0 = criterion_align_0(
+        plane_preds=plane_preds,
+        tgt_latents_by_plane=tgt_latents_by_plane,
+        tgt_probs_by_plane=tgt_probs_by_plane,
+        tgt_raw_plane_by_plane=tgt_raw_by_plane,
+        loss_sigreg=torch.tensor(0.3),
+        outputs={},
+        wta_loss=wta,
+        mode_diversity=diversity,
+    )
+    res_align_2 = criterion_align_2(
+        plane_preds=plane_preds,
+        tgt_latents_by_plane=tgt_latents_by_plane,
+        tgt_probs_by_plane=tgt_probs_by_plane,
+        tgt_raw_plane_by_plane=tgt_raw_by_plane,
+        loss_sigreg=torch.tensor(0.3),
+        outputs={},
+        wta_loss=wta,
+        mode_diversity=diversity,
+    )
+    assert res_align_2["loss_align"].item() > 0.0
+    assert torch.allclose(res_align_0["loss_align"], res_align_2["loss_align"], atol=1e-6)
+    assert torch.allclose(
+        res_align_2["loss"] - res_align_0["loss"],
+        2.0 * res_align_2["loss_align"],
+        atol=1e-6,
+    )
 
     res["loss"].backward()
     for plane in ("hw", "dh", "wd"):

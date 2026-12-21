@@ -10,6 +10,7 @@ from torch import nn
 
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import LOADERS, METRICS, OPTIMIZERS, SCHEDULES
+from holo_plane_jepa.core.schemas.logging_config import LoggingConfig
 from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
 from holo_plane_jepa.training.checkpoint_manager import CheckpointManager
 from holo_plane_jepa.visualization.attention_visualizer import AttentionVisualizer
@@ -28,6 +29,7 @@ class JepaTrainer:
         train_ds: Any,
         rank: int = 0,
         resume_path: str | Path | None = None,
+        logging_config: LoggingConfig | None = None,
     ) -> None:
         self.cfg = cfg
         self.model = model
@@ -60,10 +62,16 @@ class JepaTrainer:
             if tb_cfg.get("enabled", False)
             else None
         )
-        self.param_log_every = max(1, int(tb_cfg.get("param_log_every", 500)))
-        self.visual_log_every = max(
-            1, int(tb_cfg.get("visual_log_every", max(1, min(50, max(1, self.jepa_steps)))))
+        default_scalar = logging_config.scalar_log_every if logging_config is not None else 1
+        default_param = logging_config.param_log_every if logging_config is not None else 500
+        default_visual = (
+            logging_config.visual_log_every
+            if logging_config is not None
+            else max(1, min(50, max(1, self.jepa_steps)))
         )
+        self.scalar_log_every = max(1, int(tb_cfg.get("scalar_log_every", default_scalar)))
+        self.param_log_every = max(1, int(tb_cfg.get("param_log_every", default_param)))
+        self.visual_log_every = max(1, int(tb_cfg.get("visual_log_every", default_visual)))
         ckpt_dir = self.eval_cfg.get("ckpt_dir") or (
             tb_cfg.get("log_dir") if tb_cfg.get("enabled", False) else None
         )
@@ -197,29 +205,36 @@ class JepaTrainer:
                 batch = next(data_iter)
             step_t0 = time.perf_counter()
             step_num = step + 1
-            should_vis = self.tb_logger is not None and (step_num % self.visual_log_every == 0 or step == self.start_step or step_num == self.jepa_steps)
-            if should_vis:
-                AttentionVisualizer.set_attention_capture(self.model, True)
-            if self.layer_sched is not None:
-                self.layer_sched.apply_online(step=step, model=self.model)
-            self.optimizer.zero_grad(set_to_none=True)
-            out = self.model(batch["images"])
-            self._check_finite_losses(step_num, out)
-            out["loss"].backward()
-            grad_norm = self._compute_grad_norm() if self.tb_logger is not None else 0.0
-            self.optimizer.step()
-            if self.layer_sched is not None:
-                self.layer_sched.update_target(step=step, model=self.model)
-            else:
-                self.model.update_target_encoder()  # type: ignore[operator]
-            losses.append(float(out["loss"].detach().item()))
-            if self.tb_logger is not None:
-                self._log_step_scalars(step_num, out, grad_norm, int(batch["images"].shape[0]), time.perf_counter() - step_t0)
-            if should_vis:
-                self._log_step_visuals(step_num, batch["images"], out)
-                AttentionVisualizer.set_attention_capture(self.model, False)
-            if self.tb_logger is not None and (step_num % self.param_log_every == 0 or step == self.start_step or step_num == self.jepa_steps):
-                self.tb_logger.log_all_parameters(step=step_num, model=self.model, include_histograms=True)
+            with logger.contextualize(step=step_num):
+                should_vis = self.tb_logger is not None and (
+                    step_num % self.visual_log_every == 0 or step == self.start_step or step_num == self.jepa_steps
+                )
+                if should_vis:
+                    AttentionVisualizer.set_attention_capture(self.model, True)
+                if self.layer_sched is not None:
+                    self.layer_sched.apply_online(step=step, model=self.model)
+                self.optimizer.zero_grad(set_to_none=True)
+                out = self.model(batch["images"])
+                self._check_finite_losses(step_num, out)
+                out["loss"].backward()
+                grad_norm = self._compute_grad_norm() if self.tb_logger is not None else 0.0
+                self.optimizer.step()
+                if self.layer_sched is not None:
+                    self.layer_sched.update_target(step=step, model=self.model)
+                else:
+                    self.model.update_target_encoder()  # type: ignore[operator]
+                losses.append(float(out["loss"].detach().item()))
+                if self.tb_logger is not None and (
+                    step_num % self.scalar_log_every == 0 or step == self.start_step or step_num == self.jepa_steps
+                ):
+                    self._log_step_scalars(step_num, out, grad_norm, int(batch["images"].shape[0]), time.perf_counter() - step_t0)
+                if should_vis:
+                    self._log_step_visuals(step_num, batch["images"], out)
+                    AttentionVisualizer.set_attention_capture(self.model, False)
+                if self.tb_logger is not None and (
+                    step_num % self.param_log_every == 0 or step == self.start_step or step_num == self.jepa_steps
+                ):
+                    self.tb_logger.log_all_parameters(step=step_num, model=self.model, include_histograms=True)
 
         if self.layer_sched is not None:
             self.layer_sched.unfreeze_online(self.model)

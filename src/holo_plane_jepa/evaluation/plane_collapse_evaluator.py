@@ -15,6 +15,7 @@ import holo_plane_jepa.nn
 import holo_plane_jepa.training  # noqa: F401
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import DATASETS, METRICS, MODELS
+from holo_plane_jepa.core.schemas.logging_config import LoggingConfig
 from holo_plane_jepa.training.checkpoint_manager import CheckpointManager
 from holo_plane_jepa.training.trainer import JepaTrainer
 
@@ -82,6 +83,7 @@ class PlaneCollapseEvaluator:
         checkpoint_path: str | Path | None = None,
         resume_path: str | Path | None = None,
         rank: int = 0,
+        logging_config: LoggingConfig | None = None,
     ) -> dict[str, Any]:
         """Train (or load ``checkpoint_path``) and evaluate independent 3-plane probes."""
         seed = int(cfg.get("seed", 42))
@@ -101,6 +103,7 @@ class PlaneCollapseEvaluator:
                 train_ds=train_ds,
                 rank=rank,
                 resume_path=resume_path,
+                logging_config=logging_config,
             )
             try:
                 jepa_losses, _ = trainer.train()
@@ -113,11 +116,11 @@ class PlaneCollapseEvaluator:
 
         if trainer is not None:
             if trainer.tb_logger is not None:
-                scalar_metrics = {
-                    f"eval/metric/{k}": float(v)
-                    for k, v in report.items()
-                    if isinstance(v, (int, float)) and not isinstance(v, bool)
-                }
+                scalar_metrics: dict[str, float] = {}
+                for k, v in report.items():
+                    if isinstance(v, (int, float)) and not isinstance(v, bool):
+                        scalar_metrics[f"eval/{k}"] = float(v)
+                        scalar_metrics[f"eval/metric/{k}"] = float(v)
                 trainer.tb_logger.log_scalars(step=trainer.jepa_steps, metrics=scalar_metrics)
                 trainer.tb_logger.log_hparams(
                     hparams={

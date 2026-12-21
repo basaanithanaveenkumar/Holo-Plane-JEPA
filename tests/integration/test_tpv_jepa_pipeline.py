@@ -8,7 +8,8 @@ from holo_plane_jepa.core.registries import MODELS
 
 def test_tri_plane_jepa_end_to_end_with_three_predictors_and_ema_toggle() -> None:
     """TriPlaneJepaModel runs multi-camera TPV lifting, PlaneDropout, 3 predictors, and EMA/non-EMA."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

@@ -23,7 +23,8 @@ def test_tpv_temporal_self_attention_sequence_and_single_step() -> None:
 def test_video_holo_jepa_end_to_end_smoke_and_validation() -> None:
     """VideoTriPlaneJepaModel lifts 4D clips, runs TSA + PlaneDropout + Sinkhorn, and updates EMA."""
     import holo_plane_jepa.datasets  # noqa: F401
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

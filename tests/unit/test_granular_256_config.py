@@ -11,7 +11,8 @@ from holo_plane_jepa.core.registries import MODELS
 
 def test_granular_256_config_shapes_and_backward() -> None:
     """tpv_jepa_granular_256_probe.yaml builds a 256-channel granular TPV model and runs backward."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -37,7 +38,8 @@ def test_granular_256_config_shapes_and_backward() -> None:
 
 def test_hale_wam_style_tiered_configs_load_and_build() -> None:
     """Self-contained nano, base, master, and smoke configs load and build 256-ch models."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

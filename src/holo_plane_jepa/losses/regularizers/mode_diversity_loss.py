@@ -1,14 +1,14 @@
 """Inter-mode cosine orthogonality regularizer preventing candidate mode collapse."""
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
+from holo_plane_jepa.core.base.base_loss import BaseLoss
 from holo_plane_jepa.core.registries import LOSSES
 
 
-@LOSSES.register_module()
-class ModeDiversityLoss(nn.Module):
+@LOSSES.register()
+class ModeDiversityLoss(BaseLoss):
     """Penalizes pairwise cosine similarity across ``M`` candidate mode predictions."""
 
     def __init__(self, eps: float = 1e-6) -> None:

@@ -1,15 +1,18 @@
 """Differentiable ternary signed matcher for compositional candidate-mode alignment."""
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
+from holo_plane_jepa.core.base.base_loss import BaseLoss
 from holo_plane_jepa.core.registries import LOSSES
 
 
-@LOSSES.register_module()
-class DifferentiableSignedMatcher(nn.Module):
+@LOSSES.register()
+class DifferentiableSignedMatcher(BaseLoss):
     """Learns a {-1, 0, +1} assignment matrix W via Gumbel-Softmax STE for add/sub/alone matching."""
+
+    signs: torch.Tensor
 
     def __init__(
         self,

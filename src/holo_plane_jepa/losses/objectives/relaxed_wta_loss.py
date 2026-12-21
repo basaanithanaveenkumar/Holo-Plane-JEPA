@@ -1,14 +1,14 @@
 """Relaxed Winner-Take-All (Multiple Choice Learning) loss preventing mode cloning."""
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
+from holo_plane_jepa.core.base.base_loss import BaseLoss
 from holo_plane_jepa.core.registries import LOSSES
 
 
-@LOSSES.register_module()
-class RelaxedWtaLoss(nn.Module):
+@LOSSES.register()
+class RelaxedWtaLoss(BaseLoss):
     """Routes `(1 - epsilon)` gradient to the closest mode and `epsilon / M` to all modes."""
 
     def __init__(self, epsilon: float = 0.05, beta: float = 1.0) -> None:

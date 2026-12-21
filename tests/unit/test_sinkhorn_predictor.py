@@ -50,7 +50,8 @@ def test_sinkhorn_cross_plane_predictor_shared_trunk_outputs() -> None:
 
 def test_tri_plane_jepa_with_sinkhorn_smoke_config() -> None:
     """configs/smoke/tpv_jepa_smoke.yaml runs forward + backward with per-token Sinkhorn probs."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

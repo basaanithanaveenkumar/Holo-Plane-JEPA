@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from holo_plane_jepa.nn.differentiable_signed_matcher import DifferentiableSignedMatcher
-from holo_plane_jepa.nn.sigreg_loss import SigRegLoss
+from holo_plane_jepa.losses.objectives.differentiable_signed_matcher import DifferentiableSignedMatcher
+from holo_plane_jepa.losses.regularizers.sigreg_loss import SigRegLoss
 
 
 def test_signed_matcher_outputs_ternary_w_and_gradients() -> None:

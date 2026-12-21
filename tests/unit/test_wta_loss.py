@@ -4,7 +4,7 @@ import torch
 import torch.nn.functional as F
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.nn.relaxed_wta_loss import RelaxedWtaLoss
+from holo_plane_jepa.losses.objectives.relaxed_wta_loss import RelaxedWtaLoss
 from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.registries import LOSSES, MODELS
 
@@ -41,7 +41,8 @@ def test_relaxed_wta_loss_value_and_gradient_routing() -> None:
 
 def test_tri_plane_jepa_with_wta_matcher_backward() -> None:
     """TriPlaneJepaModel with matcher_mode='wta' runs forward and backward cleanly."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

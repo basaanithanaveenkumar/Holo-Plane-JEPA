@@ -4,11 +4,11 @@ from copy import deepcopy
 from typing import Any
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 from holo_plane_jepa.core.builder import build_from_cfg
-from holo_plane_jepa.core.registries import BLOCKS, MODELS, BLOCKS
+from holo_plane_jepa.core.registries import BLOCKS, MODELS
 
 
 @MODELS.register_module()
@@ -46,7 +46,7 @@ class JepaModel(nn.Module):
         device: torch.device,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Split patch indices into visible context and masked target subsets."""
-        num_masked = max(1, min(num_patches - 1, int(round(num_patches * self.mask_ratio))))
+        num_masked = max(1, min(num_patches - 1, round(num_patches * self.mask_ratio)))
         num_context = num_patches - num_masked
 
         noise = torch.rand(batch_size, num_patches, device=device)  # (B, N)

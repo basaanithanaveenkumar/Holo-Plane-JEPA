@@ -10,7 +10,8 @@ from holo_plane_jepa.training.plane_collapse_evaluator import PlaneCollapseEvalu
 
 
 def _build_tiny_router_model():
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

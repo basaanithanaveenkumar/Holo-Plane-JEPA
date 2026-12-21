@@ -1,15 +1,18 @@
 """Sketched Isotropic Gaussian Regularization (SIGReg) via 1D random projections."""
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
+from holo_plane_jepa.core.base.base_loss import BaseLoss
 from holo_plane_jepa.core.registries import LOSSES
 
 
-@LOSSES.register_module()
-class SigRegLoss(nn.Module):
+@LOSSES.register()
+class SigRegLoss(BaseLoss):
     """Enforces isotropic N(0, I) embeddings across the batch via Epps-Pulley 1D CF test."""
+
+    knots: torch.Tensor
+    target_cf: torch.Tensor
 
     def __init__(
         self,
@@ -29,7 +32,7 @@ class SigRegLoss(nn.Module):
 
     def forward(self, plane_tokens: torch.Tensor) -> torch.Tensor:
         """Compute per-plane SIGReg loss along batch dimension B for ``(B, N_p, D)``."""
-        b, n_p, d = plane_tokens.shape  # (B, N_p, D)
+        b, _n_p, d = plane_tokens.shape  # (B, N_p, D)
         if b < 2:
             return torch.zeros((), device=plane_tokens.device, dtype=plane_tokens.dtype)
 

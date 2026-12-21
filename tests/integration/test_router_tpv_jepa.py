@@ -14,7 +14,8 @@ def test_router_tri_plane_jepa_forward_backward_and_alignment(
     embed_noise: bool,
 ) -> None:
     """TriPlaneJepaModel with two-sided noisy RouterCrossPlanePredictor runs cleanly."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -47,7 +48,8 @@ def test_router_tri_plane_jepa_forward_backward_and_alignment(
 
 def test_target_router_injects_stochastic_noise_in_train_and_syncs() -> None:
     """Target RouterCrossPlanePredictor adds stochastic router noise in train() and syncs on EMA."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -80,7 +82,8 @@ def test_target_router_injects_stochastic_noise_in_train_and_syncs() -> None:
 )
 def test_predictors_handle_3_2_or_1_surviving_planes(forced_drop: tuple[str, ...]) -> None:
     """Per-plane predictors accept 3 planes, 2 planes, or 1 plane and still predict all 3."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -99,7 +102,8 @@ def test_predictors_handle_3_2_or_1_surviving_planes(forced_drop: tuple[str, ...
 
 def test_router_load_balancing_and_exploration_expose_metrics() -> None:
     """TriPlaneJepaModel exposes balance loss, entropy, and active_modes for router predictors."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -122,7 +126,8 @@ def test_router_load_balancing_and_exploration_expose_metrics() -> None:
 
 def test_raw_candidate_modes_on_both_sides_backward() -> None:
     """Two-sided RouterCrossPlanePredictor matches raw (B, M, N_tgt, D) candidates without sum."""
-    import holo_plane_jepa.models  # noqa: F401
+    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.nn.models  # noqa: F401
     import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]

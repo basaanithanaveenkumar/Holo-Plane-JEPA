@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import pytest
 
 from holo_plane_jepa.core.config_loader import ConfigLoader

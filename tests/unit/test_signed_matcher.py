@@ -1,4 +1,3 @@
-import pytest
 import torch
 
 from holo_plane_jepa.losses.objectives.differentiable_signed_matcher import DifferentiableSignedMatcher

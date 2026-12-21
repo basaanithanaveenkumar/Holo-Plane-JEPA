@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from holo_plane_jepa.core.config_loader import ConfigLoader
-from holo_plane_jepa.nn.blocks.encoders.tpv_temporal_self_attention import TpvTemporalSelfAttention
 from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.registries import DATASETS, MODELS
+from holo_plane_jepa.nn.blocks.encoders.tpv_temporal_self_attention import TpvTemporalSelfAttention
 
 
 def test_tpv_temporal_self_attention_sequence_and_single_step() -> None:
@@ -22,11 +22,11 @@ def test_tpv_temporal_self_attention_sequence_and_single_step() -> None:
 
 def test_video_holo_jepa_end_to_end_smoke_and_validation() -> None:
     """VideoTriPlaneJepaModel lifts 4D clips, runs TSA + PlaneDropout + Sinkhorn, and updates EMA."""
-    import holo_plane_jepa.data  # noqa: F401
-    import holo_plane_jepa.hub  # noqa: F401
-    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.data
+    import holo_plane_jepa.hub
+    import holo_plane_jepa.losses
+    import holo_plane_jepa.nn
     import holo_plane_jepa.nn.models  # noqa: F401
-    import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
     cfg = ConfigLoader().load(repo_root / "configs" / "smoke" / "video_holo_jepa_smoke.yaml")

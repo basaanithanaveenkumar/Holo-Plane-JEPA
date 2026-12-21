@@ -30,7 +30,7 @@ def test_registry_rejects_duplicate_registration() -> None:
 
     with pytest.raises(KeyError, match="already registered"):
         @dummy_reg.register_module()
-        class SameName:  # noqa: F811
+        class SameName:
             pass
 
 

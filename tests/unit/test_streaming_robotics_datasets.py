@@ -3,13 +3,13 @@
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 import torch
+from PIL import Image
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
+from holo_plane_jepa.core.registries import DATASETS
 from holo_plane_jepa.hub.bridge_v2_streaming_dataset import BridgeV2StreamingDataset
 from holo_plane_jepa.hub.droid_streaming_dataset import DroidStreamingDataset
-from holo_plane_jepa.core.registries import DATASETS
 
 
 def _pil_img(val: int) -> Image.Image:

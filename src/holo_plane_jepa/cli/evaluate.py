@@ -21,16 +21,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     """Configure logging once, load config + checkpoint, and run PlaneCollapseEvaluator."""
     args = parse_args(argv)
-    loader = ConfigLoader()
-    cfg = loader.load(Path(args.config))
     LoguruConfigurator.configure(log_dir=args.log_dir, rank=0, stage="evaluate")
-    LoguruConfigurator.log_run_metadata(
-        cfg=cfg,
-        config_path=args.config,
-        seed=int(cfg.get("seed", 42)),
-        device=str(cfg.get("device", "cpu")),
-    )
     try:
+        cfg = ConfigLoader().load(Path(args.config))
+        LoguruConfigurator.log_run_metadata(
+            cfg=cfg,
+            config_path=args.config,
+            seed=int(cfg.get("seed", 42)),
+            device=str(cfg.get("device", "cpu")),
+        )
         PlaneCollapseEvaluator().run(cfg, checkpoint_path=args.checkpoint)
     except Exception as exc:  # noqa: BLE001 — Section 9.7 top-level entry-point error boundary.
         LoguruConfigurator.log_exception_once(exc)

@@ -4,11 +4,11 @@ from pathlib import Path
 
 import torch
 
+from holo_plane_jepa.core.builder import build_from_cfg
 from holo_plane_jepa.core.config_loader import ConfigLoader
+from holo_plane_jepa.core.registries import MODELS
 from holo_plane_jepa.nn.blocks.predictors.sinkhorn_cross_plane_predictor import SinkhornCrossPlanePredictor
 from holo_plane_jepa.nn.layers.routing.sinkhorn_token_router import SinkhornTokenRouter
-from holo_plane_jepa.core.builder import build_from_cfg
-from holo_plane_jepa.core.registries import MODELS
 
 
 def test_sinkhorn_token_router_balances_modes_even_with_skewed_bias() -> None:
@@ -50,9 +50,9 @@ def test_sinkhorn_cross_plane_predictor_shared_trunk_outputs() -> None:
 
 def test_tri_plane_jepa_with_sinkhorn_smoke_config() -> None:
     """configs/smoke/tpv_jepa_smoke.yaml runs forward + backward with per-token Sinkhorn probs."""
-    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.losses
+    import holo_plane_jepa.nn
     import holo_plane_jepa.nn.models  # noqa: F401
-    import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
     cfg = ConfigLoader().load(repo_root / "configs" / "smoke" / "tpv_jepa_smoke.yaml")

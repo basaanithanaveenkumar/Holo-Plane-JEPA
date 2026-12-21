@@ -54,24 +54,91 @@ flowchart LR
 
 ```text
 Holo-Plane-JEPA/
+├── configs/                               # Tiered YAML configs (smoke/, nano/, base/, master/, models/, datasets/, experiments/, logging/)
 ├── src/
 │   └── holo_plane_jepa/
-│       ├── config/             # Recursive _base_ YAML ConfigLoader
-│       ├── registries/         # MMDetection-style Registry & build_from_cfg
-│       ├── nn/                 # PatchEmbed, Attention, CrossAttention, TpvViewLifter, PlaneDropout, PlaneProbe, ViT, Predictors
-│       ├── models/             # JepaModel & TriPlaneJepaModel (3 predictors + configurable EMA)
-│       ├── datasets/           # BouncingBalls3DDataset (synthetic 3-cam 3D scenes for collapse probing)
-│       └── training/           # PlaneCollapseEvaluator (3-plane linear probing & collapse diagnostics)
-├── configs/                    # Base, model, and experiment YAML configs with _base_ inheritance
-├── tests/                      # Unit and integration tests (pytest)
-├── docs/                       # Project page (index.html), specs (docs/specs/), assets, and blog (docs/blog/)
-├── AGENTS.md                   # Always-on agent rules and engineering specification
-├── .agents/
-│   └── skills/
-│       └── holo-plane-jepa-dev/
-│           └── SKILL.md        # Antigravity coding workflow and verification checklist
+│       ├── core/                          # Registry (12 instances), build_from_cfg, ConfigLoader, Pydantic StrictModel schemas, ABCs
+│       ├── nn/
+│       │   ├── layers/                    # Attention, embeddings, feedforward, geometry, heads, regularization, routing
+│       │   ├── blocks/                    # Encoders (TransformerBlock, ViT, TpvTemporalSelfAttention), lifters, predictors
+│       │   └── models/                    # JepaModel, TriPlaneJepaModel, VideoTriPlaneJepaModel
+│       ├── losses/
+│       │   ├── objectives/                # SmoothL1LatentLoss, RelaxedWtaLoss, DifferentiableSignedMatcher, RouterAlignmentLoss
+│       │   ├── regularizers/              # SigRegLoss, ModeDiversityLoss
+│       │   └── composite/                 # TriPlaneJepaLoss
+│       ├── metrics/
+│       │   ├── quality/                   # PlaneProbeMetric
+│       │   ├── diagnostics/               # RepresentationMetric
+│       │   └── performance/               # ThroughputMetric
+│       ├── data/                          # datasets/, preprocessing/, loaders/
+│       ├── hub/                           # Hugging Face robotics streaming datasets (DROID, BridgeV2)
+│       ├── training/                      # JepaTrainer, CheckpointManager, optimizers/, schedules/
+│       ├── evaluation/                    # PlaneCollapseEvaluator
+│       ├── visualization/                 # ImageCanvas, PcaVisualizer, AttentionVisualizer, TpvDiagnosticsVisualizer, TpvAffinityVisualizer
+│       ├── logging_utils/                 # LoguruConfigurator, StdlibLogInterceptHandler, TensorBoardExperimentLogger
+│       └── cli/                           # Thin entry points: train.py (holo-plane-jepa-train), evaluate.py (holo-plane-jepa-eval)
+├── tests/                                 # Unit and integration tests (pytest)
+├── docs/                                  # Project page, specs, refactor_map.md, assets, and blog
+├── AGENTS.md                              # Always-on agent rules and engineering specification
 └── README.md
 ```
+
+### Data & Training Flow
+
+```mermaid
+flowchart LR
+    ds["Datasets & Preprocessors<br/>(data/datasets, data/preprocessing, hub)"] --> ldr["Data Loaders<br/>(data/loaders)"]
+    ldr --> mdl["Models<br/>(nn/models <- nn/blocks <- nn/layers)"]
+    mdl --> loss["Losses<br/>(losses/{objectives,regularizers,composite})"]
+    loss --> trn["Trainer, Optimizers, Schedules<br/>(training/)"]
+    trn --> ev["Evaluator & Metrics<br/>(evaluation/, metrics/{quality,diagnostics,performance})"]
+    ev --> vis["Visualizers & Logging<br/>(visualization/, logging_utils/)"]
+```
+
+### Quickstart (CLI)
+
+```bash
+uv run --no-sync holo-plane-jepa-train --config configs/smoke/tpv_jepa_smoke.yaml --steps 20 --log-dir runs/smoke
+uv run --no-sync holo-plane-jepa-eval --config configs/smoke/tpv_jepa_smoke.yaml --checkpoint runs/smoke/last.pt
+```
+
+### How to Add a New Component
+
+1. Create **one class per file** under the matching family subfolder (`nn/layers/`, `nn/blocks/`, `nn/models/`, `losses/{objectives,regularizers,composite}/`, `metrics/{quality,diagnostics,performance}/`, `data/`, `visualization/`, `training/{optimizers,schedules}/`).
+2. Register the class with its canonical registry in `holo_plane_jepa.core.registries` (and inherit the matching ABC under `core/base/` for losses, metrics, datasets, processors, or visualizers):
+   ```python
+   from torch import Tensor, nn
+   from holo_plane_jepa.core.registries import LAYERS
+
+
+   @LAYERS.register()
+   class MyCustomLayer(nn.Module):
+       """Short docstring explaining purpose."""
+
+       def forward(self, tokens: Tensor) -> Tensor:
+           # Step 1: apply transformation.
+           return tokens  # (B, N, D)
+   ```
+3. Export the class from its package `__init__.py` so registration runs on import.
+4. Reference it in YAML via `{type: MyCustomLayer, ...}` — `build_from_cfg` handles instantiation automatically.
+
+### Old → New Location Summary
+
+Full file-by-file and class-by-class table: [docs/refactor_map.md](docs/refactor_map.md).
+
+| Old Location (`main`) | New Location (`src/holo_plane_jepa/...`) |
+|---|---|
+| `registries/*` & `config/config_loader.py` | `core/{registry,registries,builder,config_loader}.py`, `core/schemas/*`, `core/base/*` |
+| `nn/{attention,cross_attention,patch_embed,mlp,plane_dropout,learned_gaussian_noise,noise_best_k_router,sinkhorn_token_router,plane_probe}.py` | `nn/layers/<family>/*.py` (+ `nn/layers/geometry/triplane_pillar_projector.py`) |
+| `nn/{transformer_block,vit,tpv_temporal_attention,tpv_lifter,*_predictor}.py` | `nn/blocks/<family>/*.py` |
+| `models/*.py` | `nn/models/*.py` |
+| `nn/{relaxed_wta_loss,differentiable_signed_matcher,sigreg_loss,mode_diversity_loss}.py` | `losses/{objectives,regularizers,composite}/*.py` |
+| `datasets/*.py` | `data/{datasets,preprocessing,loaders}/*.py` & `hub/*.py` |
+| `training/{muon_adamw_optimizer,layer_freeze_schedule}.py` | `training/{optimizers,schedules,trainer,checkpoint_manager}/*.py` |
+| `training/plane_collapse_evaluator.py` | `evaluation/plane_collapse_evaluator.py` + `metrics/quality/plane_probe_metric.py` |
+| `training/{representation_visualizer,tpv_diagnostics_visualizer}.py` | `visualization/*.py` + `metrics/diagnostics/representation_metric.py` |
+| `training/tensorboard_logger.py` | `logging_utils/{tensorboard_logger,loguru_configurator,stdlib_log_intercept_handler}.py` |
+| `training/cli.py` | `cli/{train,evaluate}.py` |
 
 ---
 

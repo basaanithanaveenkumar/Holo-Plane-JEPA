@@ -6,9 +6,9 @@ import torch
 
 from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
 from holo_plane_jepa.visualization.attention_visualizer import AttentionVisualizer
 from holo_plane_jepa.visualization.pca_visualizer import PcaVisualizer
-from holo_plane_jepa.logging_utils.tensorboard_logger import TensorBoardExperimentLogger
 
 
 def test_original_vs_lifted_panel_shape_and_range() -> None:

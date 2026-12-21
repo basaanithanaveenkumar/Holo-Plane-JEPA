@@ -1,11 +1,11 @@
 import pytest
 import torch
 
-from holo_plane_jepa.nn.layers.attention.multi_head_self_attention import MultiHeadSelfAttention
-from holo_plane_jepa.nn.layers.feedforward.feed_forward import FeedForward
-from holo_plane_jepa.nn.layers.embeddings.patch_embed import PatchEmbed
 from holo_plane_jepa.nn.blocks.encoders.transformer_block import TransformerBlock
 from holo_plane_jepa.nn.blocks.encoders.vision_transformer import VisionTransformer
+from holo_plane_jepa.nn.layers.attention.multi_head_self_attention import MultiHeadSelfAttention
+from holo_plane_jepa.nn.layers.embeddings.patch_embed import PatchEmbed
+from holo_plane_jepa.nn.layers.feedforward.feed_forward import FeedForward
 
 
 def test_patch_embed_output_shape_and_divisibility_check() -> None:

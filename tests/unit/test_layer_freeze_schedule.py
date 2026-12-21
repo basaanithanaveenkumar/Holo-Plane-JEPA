@@ -1,18 +1,19 @@
 from pathlib import Path
+
 import pytest
 import torch
 
-from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.registries import MODELS
-from holo_plane_jepa.training.schedules.layer_freeze_schedule import LayerFreezeSchedule
 from holo_plane_jepa.evaluation.plane_collapse_evaluator import PlaneCollapseEvaluator
+from holo_plane_jepa.training.schedules.layer_freeze_schedule import LayerFreezeSchedule
 
 
 def _build_tiny_router_model():
-    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.losses
+    import holo_plane_jepa.nn
     import holo_plane_jepa.nn.models  # noqa: F401
-    import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
     cfg = ConfigLoader().load(repo_root / "configs" / "models" / "tpv_jepa_router_tiny.yaml")

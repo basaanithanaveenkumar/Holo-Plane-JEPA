@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from holo_plane_jepa.nn.layers.attention.multi_head_cross_attention import MultiHeadCrossAttention
-from holo_plane_jepa.nn.blocks.predictors.cross_plane_predictor import CrossPlanePredictor
-from holo_plane_jepa.nn.layers.regularization.plane_dropout import PlaneDropout
 from holo_plane_jepa.nn.blocks.lifters.tpv_view_lifter import TpvViewLifter
+from holo_plane_jepa.nn.blocks.predictors.cross_plane_predictor import CrossPlanePredictor
+from holo_plane_jepa.nn.layers.attention.multi_head_cross_attention import MultiHeadCrossAttention
+from holo_plane_jepa.nn.layers.regularization.plane_dropout import PlaneDropout
 
 
 def test_cross_attention_output_and_details() -> None:

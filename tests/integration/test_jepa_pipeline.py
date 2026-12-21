@@ -1,18 +1,19 @@
 import sys
 from pathlib import Path
+
 import torch
 
-from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.builder import build_from_cfg
+from holo_plane_jepa.core.config_loader import ConfigLoader
 from holo_plane_jepa.core.registries import MODELS
 
 
 def test_jepa_end_to_end_from_yaml_config() -> None:
     """Config -> Registry -> JepaModel forward, backward, and EMA update work end-to-end."""
     # Ensure model and nn modules are imported so registries are populated.
-    import holo_plane_jepa.losses  # noqa: F401
+    import holo_plane_jepa.losses
+    import holo_plane_jepa.nn
     import holo_plane_jepa.nn.models  # noqa: F401
-    import holo_plane_jepa.nn  # noqa: F401
 
     repo_root = Path(__file__).resolve().parents[2]
     cfg = ConfigLoader().load(repo_root / "configs" / "experiments" / "jepa_smoke_test.yaml")
